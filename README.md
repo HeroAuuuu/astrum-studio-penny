@@ -1,6 +1,6 @@
 # Penny 记账
 
-> 本地优先、为学生设计的记账网站，可接入你自己的 AI —— **penny.astrunstudio.top**
+> 本地优先、为学生设计的记账网站，可接入你自己的 AI —— **penny.astrumstudio.top**
 >
 > Astrum Studio
 
@@ -45,7 +45,7 @@
    - 构建命令：`npm run build`
    - 输出目录：`dist`
    - 环境变量（可选）：`NODE_VERSION = 22`
-4. 部署完成后 → 自定义域 → 添加 `penny.astrunstudio.top`（域名在 Cloudflare 托管时会自动添加 CNAME）
+4. 部署完成后 → 自定义域 → 添加 `penny.astrumstudio.top`（域名在 Cloudflare 托管时会自动添加 CNAME）
 
 SPA 路由由 Cloudflare Pages 自动处理（没有 404.html 时自动回退到 index.html）；`public/_headers` 配置了安全头与静态资源缓存。
 
