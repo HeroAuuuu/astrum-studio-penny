@@ -6,7 +6,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
-  ArrowUp, Brain, Check, ChevronDown, ChevronLeft, History, ImagePlus, Loader2, MessageSquarePlus, Square, Trash2, Undo2, Wrench, X, AlertTriangle, Copy, Sparkles, Settings,
+  ArrowUp, Brain, Check, ChevronDown, ChevronLeft, History, ImagePlus, Loader2, MessageSquarePlus, Square, Trash2, Undo2, Wrench, X, AlertTriangle, Copy, ArrowUpRight, Settings,
 } from 'lucide-react'
 import { db, uid, type Chat, type ChatMessage, type ToolCallRecord } from '../lib/db'
 import { runAI, aiReady, resolveConfig } from '../lib/ai/client'
@@ -20,13 +20,17 @@ import { Sheet, toast, confirmDialog } from '../components/ui/overlay'
 import { useSettings } from '../store/settings'
 
 const SUGGESTIONS = [
-  { icon: '📊', text: '这个月我的钱都花哪了？' },
-  { icon: '🧋', text: '我这个月奶茶和外卖一共花了多少？跟上个月比呢？' },
-  { icon: '✍️', text: '今天早饭 6 块，午饭食堂 15，晚上和室友吃烧烤 AA 52' },
-  { icon: '🎯', text: '我想寒假前攒 2000 块去旅行，帮我规划一下' },
-  { icon: '💸', text: '帮我找出本月最大的 5 笔支出，哪些可以省？' },
-  { icon: '📅', text: '按周看看我这个月的消费趋势' },
+  { tag: '分析', text: '这个月我的钱都花哪了？' },
+  { tag: '对比', text: '我这个月奶茶和外卖一共花了多少？跟上个月比呢？' },
+  { tag: '记账', text: '今天早饭 6 块，午饭食堂 15，晚上和室友吃烧烤 AA 52' },
+  { tag: '规划', text: '我想寒假前攒 2000 块去旅行，帮我规划一下' },
+  { tag: '复盘', text: '帮我找出本月最大的 5 笔支出，哪些可以省？' },
+  { tag: '趋势', text: '按周看看我这个月的消费趋势' },
 ]
+
+function Monogram({ className }: { className?: string }) {
+  return <span className={clsx('flex shrink-0 items-center justify-center rounded-lg bg-accent font-semibold text-accent-fg', className)}>P</span>
+}
 
 type Pending = { title: string; detail: string; resolve: (v: boolean) => void }
 
@@ -219,11 +223,9 @@ export default function ChatPage() {
           <ChevronLeft className="size-5" />
         </Button>
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          <span className={clsx('ai-orb flex size-9 shrink-0 items-center justify-center rounded-2xl', !running && '[animation-play-state:paused]')}>
-            <Sparkles className="size-[18px] text-white" />
-          </span>
+          <Monogram className="size-9 text-[15px]" />
           <div className="min-w-0">
-            <div className="truncate text-[15px] font-semibold">{chat?.title ?? 'Penny AI'}</div>
+            <div className="truncate text-[15px] font-semibold">{chat?.title ?? 'Penny 助手'}</div>
             <button onClick={() => nav('/settings#ai')} className="flex items-center gap-1 truncate text-[11.5px] text-muted hover:text-accent">
               <span className={clsx('size-1.5 rounded-full', ready ? 'bg-income' : 'bg-warn')} />
               {ready ? `${getPreset(providerId).name} · ${cfg.model}` : '未配置模型'}
@@ -257,7 +259,7 @@ export default function ChatPage() {
               ))}
               <AnimatePresence>
                 {pending && (
-                  <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="ml-10 rounded-3xl border border-expense/40 bg-expense-soft p-4">
+                  <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="ml-10 rounded-2xl border border-expense/40 bg-expense-soft p-4">
                     <div className="flex items-center gap-2 text-[14px] font-semibold text-expense">
                       <AlertTriangle className="size-4" /> {pending.title}
                     </div>
@@ -281,7 +283,7 @@ export default function ChatPage() {
       {/* Composer */}
       <div className="shrink-0 px-3 pb-[max(env(safe-area-inset-bottom),12px)] pt-2 md:px-6 md:pb-6">
         <div
-          className="mx-auto w-full max-w-3xl rounded-[26px] border border-line bg-surface p-2 shadow-pop transition focus-within:border-accent"
+          className="mx-auto w-full max-w-3xl rounded-2xl border border-line bg-surface p-2 shadow-pop transition focus-within:border-accent"
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
             e.preventDefault()
@@ -302,7 +304,7 @@ export default function ChatPage() {
           )}
           <div className="flex items-end gap-1.5">
             <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => e.target.files && addFiles(e.target.files)} />
-            <button onClick={() => fileRef.current?.click()} className="flex size-10 shrink-0 items-center justify-center rounded-2xl text-muted transition hover:bg-surface-2 hover:text-fg" aria-label="添加图片">
+            <button onClick={() => fileRef.current?.click()} className="flex size-10 shrink-0 items-center justify-center rounded-xl text-muted transition hover:bg-surface-2 hover:text-fg" aria-label="添加图片">
               <ImagePlus className="size-5" />
             </button>
             <textarea
@@ -327,14 +329,14 @@ export default function ChatPage() {
               className="max-h-40 min-h-10 flex-1 resize-none bg-transparent px-1 py-2.5 text-[15px] leading-normal outline-none placeholder:text-muted"
             />
             {running ? (
-              <button onClick={() => abort.current?.abort()} className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-fg text-bg transition active:scale-95" aria-label="停止">
+              <button onClick={() => abort.current?.abort()} className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-fg text-bg transition active:scale-95" aria-label="停止">
                 <Square className="size-4 fill-current" />
               </button>
             ) : (
               <button
                 onClick={() => send()}
                 disabled={!input.trim() && !images.length}
-                className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-accent text-white shadow-[0_6px_16px_-6px_var(--accent)] transition active:scale-95 disabled:opacity-40 disabled:shadow-none"
+                className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-fg transition active:scale-95 disabled:opacity-40 disabled:shadow-none"
                 aria-label="发送"
               >
                 <ArrowUp className="size-5" strokeWidth={2.5} />
@@ -353,16 +355,11 @@ export default function ChatPage() {
 function Welcome({ ready, onPick, onSetup }: { ready: boolean; onPick: (t: string) => void; onSetup: () => void }) {
   return (
     <div className="flex flex-col items-center pt-6 text-center md:pt-14">
-      <motion.div initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 20 }} className="relative">
-        <div className="ai-orb size-20 rounded-[28px] blur-xl opacity-60" />
-        <div className="ai-orb absolute inset-0 flex items-center justify-center rounded-[28px]">
-          <Sparkles className="size-9 text-white" />
-        </div>
-      </motion.div>
-      <h2 className="mt-6 text-[24px] font-bold tracking-tight">嗨，我是 Penny</h2>
+      <Monogram className="size-12 text-[20px]" />
+      <h2 className="mt-5 text-[22px] font-semibold tracking-tight">Penny 助手</h2>
       <p className="mt-1.5 max-w-sm text-[14px] leading-relaxed text-muted">我能直接读写你的账本：记账、查账、改账、做分析、定预算、规划攒钱。试试问我：</p>
       {!ready && (
-        <button onClick={onSetup} className="mt-5 flex items-center gap-2 rounded-2xl bg-accent-soft px-4 py-2.5 text-[13.5px] font-medium text-accent">
+        <button onClick={onSetup} className="mt-5 flex items-center gap-2 rounded-xl border border-line bg-surface px-4 py-2.5 text-[13.5px] font-medium text-fg-2 hover:border-line-strong">
           <Settings className="size-4" /> 先配置一个 AI 模型（支持 DeepSeek / 通义 / 智谱 / Claude …）
         </button>
       )}
@@ -374,10 +371,11 @@ function Welcome({ ready, onPick, onSetup }: { ready: boolean; onPick: (t: strin
             animate={{ opacity: 1, y: 0, transition: { delay: 0.15 + i * 0.05 } }}
             onClick={() => onPick(s.text)}
             disabled={!ready}
-            className="card flex items-start gap-3 p-3.5 text-left text-[13.5px] leading-snug transition hover:-translate-y-0.5 hover:border-accent disabled:opacity-50 disabled:hover:translate-y-0"
+            className="card group flex items-start gap-3 p-3.5 text-left text-[13.5px] leading-snug transition hover:border-line-strong disabled:opacity-50"
           >
-            <span className="text-[18px] leading-none">{s.icon}</span>
-            <span className="text-fg-2">{s.text}</span>
+            <span className="mt-px shrink-0 rounded bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-muted">{s.tag}</span>
+            <span className="flex-1 text-fg-2">{s.text}</span>
+            <ArrowUpRight className="size-4 shrink-0 text-muted opacity-0 transition group-hover:opacity-100" />
           </motion.button>
         ))}
       </div>
@@ -393,20 +391,18 @@ function Message({ m, streaming, onUndo }: { m: ChatMessage; streaming: boolean;
         {m.images && (
           <div className="flex gap-1.5">
             {m.images.map((src, i) => (
-              <img key={i} src={src} className="size-24 rounded-2xl border border-line object-cover" alt="" />
+              <img key={i} src={src} className="size-24 rounded-xl border border-line object-cover" alt="" />
             ))}
           </div>
         )}
-        {m.content && <div className="max-w-[85%] whitespace-pre-wrap rounded-[22px] rounded-br-md bg-gradient-accent px-4 py-2.5 text-[14.5px] leading-relaxed text-white">{m.content}</div>}
+        {m.content && <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-accent text-accent-fg px-4 py-2.5 text-[14.5px] leading-relaxed">{m.content}</div>}
       </motion.div>
     )
   }
   const thinkingOnly = streaming && !m.content && !m.tools?.length
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="flex gap-2.5">
-      <span className="ai-orb mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full [animation-play-state:paused]">
-        <Sparkles className="size-3.5 text-white" />
-      </span>
+      <Monogram className="mt-0.5 size-7 text-[12px]" />
       <div className="min-w-0 flex-1 space-y-2">
         {m.reasoning && (
           <div>
@@ -435,7 +431,7 @@ function Message({ m, streaming, onUndo }: { m: ChatMessage; streaming: boolean;
         {thinkingOnly && !m.reasoning && (
           <div className="flex items-center gap-1.5 py-2">
             {[0, 1, 2].map((i) => (
-              <motion.span key={i} className="size-2 rounded-full bg-accent" animate={{ opacity: [0.3, 1, 0.3], y: [0, -3, 0] }} transition={{ duration: 1, repeat: Infinity, delay: i * 0.15 }} />
+              <motion.span key={i} className="size-1.5 rounded-full bg-muted" animate={{ opacity: [0.3, 1, 0.3], y: [0, -3, 0] }} transition={{ duration: 1, repeat: Infinity, delay: i * 0.15 }} />
             ))}
           </div>
         )}
@@ -445,7 +441,7 @@ function Message({ m, streaming, onUndo }: { m: ChatMessage; streaming: boolean;
           </div>
         )}
         {m.error && (
-          <div className="flex items-start gap-2 rounded-2xl border border-expense/30 bg-expense-soft px-3.5 py-2.5 text-[13px] text-expense">
+          <div className="flex items-start gap-2 rounded-xl border border-expense/30 bg-expense-soft px-3.5 py-2.5 text-[13px] text-expense">
             <AlertTriangle className="mt-0.5 size-4 shrink-0" />
             <span className="min-w-0 break-words">{m.error}</span>
           </div>
@@ -493,7 +489,7 @@ function ToolChip({ t, onUndo }: { t: ToolCallRecord; onUndo: () => void }) {
   const [open, setOpen] = useState(false)
   const write = ['add_transactions', 'update_transaction', 'delete_transactions', 'set_budget', 'create_goal', 'create_recurring'].includes(t.name)
   return (
-    <div className={clsx('overflow-hidden rounded-2xl border text-[12.5px]', write && t.status === 'done' ? 'border-income/30 bg-income-soft' : 'border-line bg-surface-2/70')}>
+    <div className={clsx('overflow-hidden rounded-xl border text-[12.5px]', write && t.status === 'done' ? 'border-income/30 bg-income-soft' : 'border-line bg-surface-2/70')}>
       <div className="flex items-center gap-2 px-3 py-2">
         {t.status === 'running' || t.status === 'awaiting' ? (
           <Loader2 className="size-3.5 shrink-0 animate-spin text-accent" />
@@ -535,7 +531,7 @@ function HistorySheet({ open, onClose, current, onPick, onNew }: { open: boolean
       {chats.length === 0 && <div className="py-8 text-center text-[13px] text-muted">还没有对话</div>}
       <div className="space-y-1">
         {chats.map((c) => (
-          <div key={c.id} className={clsx('group flex items-center gap-2 rounded-2xl px-3 py-2.5 transition hover:bg-surface-2', current === c.id && 'bg-accent-soft')}>
+          <div key={c.id} className={clsx('group flex items-center gap-2 rounded-xl px-3 py-2.5 transition hover:bg-surface-2', current === c.id && 'bg-accent-soft')}>
             <button onClick={() => onPick(c.id)} className="min-w-0 flex-1 text-left">
               <div className="truncate text-[14px] font-medium">{c.title}</div>
               <div className="text-[11.5px] text-muted">

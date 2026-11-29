@@ -3,68 +3,74 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* ---------- Design tokens ---------- */
+/* ---------- Design tokens ----------
+ * Warm neutral paper + ink. One solid accent, no gradients.
+ */
 :root {
-  --h: 285; /* accent hue, overridden by data-accent */
-  --c: 0.2;
-  --bg: oklch(0.982 0.004 var(--h));
-  --bg-glow-1: oklch(0.88 0.09 var(--h) / 0.55);
-  --bg-glow-2: oklch(0.9 0.08 calc(var(--h) + 60) / 0.4);
+  --bg: oklch(0.982 0.003 85);
   --surface: oklch(1 0 0);
-  --surface-2: oklch(0.966 0.006 var(--h));
-  --surface-3: oklch(0.94 0.01 var(--h));
-  --glass: oklch(1 0 0 / 0.72);
-  --border: oklch(0.915 0.008 var(--h));
-  --border-strong: oklch(0.86 0.012 var(--h));
-  --text: oklch(0.21 0.02 var(--h));
-  --text-2: oklch(0.42 0.02 var(--h));
-  --muted: oklch(0.58 0.018 var(--h));
-  --accent: oklch(0.58 var(--c) var(--h));
-  --accent-2: oklch(0.66 0.2 calc(var(--h) + 50));
-  --accent-soft: oklch(0.58 var(--c) var(--h) / 0.11);
-  --accent-fg: oklch(1 0 0);
-  --income: oklch(0.62 0.15 158);
-  --income-soft: oklch(0.62 0.15 158 / 0.12);
-  --expense: oklch(0.62 0.19 22);
-  --expense-soft: oklch(0.62 0.19 22 / 0.11);
-  --warn: oklch(0.74 0.16 70);
-  --shadow: 0 1px 2px oklch(0.2 0.02 var(--h) / 0.04), 0 8px 24px -8px oklch(0.2 0.04 var(--h) / 0.1);
-  --shadow-lg: 0 24px 64px -16px oklch(0.2 0.05 var(--h) / 0.28);
+  --surface-2: oklch(0.966 0.004 85);
+  --surface-3: oklch(0.935 0.005 85);
+  --glass: oklch(0.982 0.003 85 / 0.88);
+  --border: oklch(0.918 0.005 85);
+  --border-strong: oklch(0.86 0.007 85);
+  --text: oklch(0.215 0.006 60);
+  --text-2: oklch(0.4 0.008 60);
+  --muted: oklch(0.565 0.009 60);
+  --accent: oklch(0.235 0.006 60);
+  --accent-soft: oklch(0.235 0.006 60 / 0.07);
+  --accent-fg: oklch(0.99 0.002 85);
+  --hero: oklch(0.22 0.006 60);
+  --hero-fg: oklch(0.985 0.002 85);
+  --income: oklch(0.5 0.095 155);
+  --income-soft: oklch(0.5 0.095 155 / 0.1);
+  --expense: oklch(0.53 0.15 30);
+  --expense-soft: oklch(0.53 0.15 30 / 0.09);
+  --warn: oklch(0.66 0.13 70);
+  --shadow: 0 1px 2px oklch(0.2 0.01 60 / 0.04);
+  --shadow-lg: 0 16px 48px -12px oklch(0.2 0.01 60 / 0.18), 0 2px 6px oklch(0.2 0.01 60 / 0.06);
   color-scheme: light;
 }
 
 .dark {
-  --bg: oklch(0.155 0.012 var(--h));
-  --bg-glow-1: oklch(0.42 0.16 var(--h) / 0.28);
-  --bg-glow-2: oklch(0.45 0.14 calc(var(--h) + 60) / 0.16);
-  --surface: oklch(0.2 0.014 var(--h));
-  --surface-2: oklch(0.235 0.016 var(--h));
-  --surface-3: oklch(0.28 0.018 var(--h));
-  --glass: oklch(0.2 0.014 var(--h) / 0.7);
-  --border: oklch(0.29 0.016 var(--h));
-  --border-strong: oklch(0.36 0.02 var(--h));
-  --text: oklch(0.96 0.006 var(--h));
-  --text-2: oklch(0.8 0.012 var(--h));
-  --muted: oklch(0.63 0.016 var(--h));
-  --accent: oklch(0.7 calc(var(--c) - 0.02) var(--h));
-  --accent-2: oklch(0.74 0.18 calc(var(--h) + 50));
-  --accent-soft: oklch(0.7 0.16 var(--h) / 0.16);
-  --accent-fg: oklch(0.16 0.02 var(--h));
-  --income: oklch(0.76 0.15 158);
-  --income-soft: oklch(0.76 0.15 158 / 0.14);
-  --expense: oklch(0.72 0.17 22);
-  --expense-soft: oklch(0.72 0.17 22 / 0.14);
-  --shadow: 0 1px 2px oklch(0 0 0 / 0.3), 0 8px 24px -8px oklch(0 0 0 / 0.45);
-  --shadow-lg: 0 24px 64px -16px oklch(0 0 0 / 0.7);
+  --bg: oklch(0.165 0.004 60);
+  --surface: oklch(0.2 0.005 60);
+  --surface-2: oklch(0.232 0.005 60);
+  --surface-3: oklch(0.27 0.006 60);
+  --glass: oklch(0.165 0.004 60 / 0.88);
+  --border: oklch(0.275 0.006 60);
+  --border-strong: oklch(0.34 0.007 60);
+  --text: oklch(0.945 0.004 85);
+  --text-2: oklch(0.8 0.006 85);
+  --muted: oklch(0.64 0.008 70);
+  --accent: oklch(0.93 0.004 85);
+  --accent-soft: oklch(0.93 0.004 85 / 0.08);
+  --accent-fg: oklch(0.18 0.005 60);
+  --hero: oklch(0.232 0.005 60);
+  --hero-fg: oklch(0.96 0.004 85);
+  --income: oklch(0.74 0.11 155);
+  --income-soft: oklch(0.74 0.11 155 / 0.12);
+  --expense: oklch(0.72 0.13 32);
+  --expense-soft: oklch(0.72 0.13 32 / 0.12);
+  --warn: oklch(0.78 0.12 75);
+  --shadow: 0 1px 2px oklch(0 0 0 / 0.25);
+  --shadow-lg: 0 20px 56px -12px oklch(0 0 0 / 0.6), 0 2px 6px oklch(0 0 0 / 0.3);
   color-scheme: dark;
 }
 
-[data-accent='violet'] { --h: 285; --c: 0.2; }
-[data-accent='blue'] { --h: 255; --c: 0.18; }
-[data-accent='teal'] { --h: 190; --c: 0.13; }
-[data-accent='green'] { --h: 150; --c: 0.16; }
-[data-accent='orange'] { --h: 50; --c: 0.18; }
-[data-accent='pink'] { --h: 350; --c: 0.19; }
+/* Accent options — muted, print-like inks */
+[data-accent='forest'] { --accent: oklch(0.46 0.075 158); --accent-soft: oklch(0.46 0.075 158 / 0.09); }
+[data-accent='navy'] { --accent: oklch(0.42 0.085 258); --accent-soft: oklch(0.42 0.085 258 / 0.09); }
+[data-accent='brick'] { --accent: oklch(0.5 0.12 35); --accent-soft: oklch(0.5 0.12 35 / 0.09); }
+[data-accent='ochre'] { --accent: oklch(0.58 0.11 72); --accent-soft: oklch(0.58 0.11 72 / 0.1); }
+[data-accent='plum'] { --accent: oklch(0.45 0.08 340); --accent-soft: oklch(0.45 0.08 340 / 0.09); }
+.dark[data-accent='forest'] { --accent: oklch(0.74 0.09 158); --accent-soft: oklch(0.74 0.09 158 / 0.13); --accent-fg: oklch(0.18 0.01 158); }
+.dark[data-accent='navy'] { --accent: oklch(0.74 0.08 258); --accent-soft: oklch(0.74 0.08 258 / 0.13); --accent-fg: oklch(0.18 0.01 258); }
+.dark[data-accent='brick'] { --accent: oklch(0.72 0.11 35); --accent-soft: oklch(0.72 0.11 35 / 0.13); --accent-fg: oklch(0.18 0.01 35); }
+.dark[data-accent='ochre'] { --accent: oklch(0.8 0.1 75); --accent-soft: oklch(0.8 0.1 75 / 0.13); --accent-fg: oklch(0.18 0.01 75); }
+.dark[data-accent='plum'] { --accent: oklch(0.74 0.08 340); --accent-soft: oklch(0.74 0.08 340 / 0.13); --accent-fg: oklch(0.18 0.01 340); }
+[data-accent]:not([data-accent='ink']) { --accent-fg: oklch(0.99 0.002 85); }
+.dark[data-accent]:not([data-accent='ink']) { --accent-fg: oklch(0.17 0.005 60); }
 
 @theme inline {
   --color-bg: var(--bg);
@@ -78,7 +84,8 @@
   --color-fg-2: var(--text-2);
   --color-muted: var(--muted);
   --color-accent: var(--accent);
-  --color-accent-2: var(--accent-2);
+  --color-hero: var(--hero);
+  --color-hero-fg: var(--hero-fg);
   --color-accent-soft: var(--accent-soft);
   --color-accent-fg: var(--accent-fg);
   --color-income: var(--income);
@@ -89,7 +96,7 @@
   --shadow-card: var(--shadow);
   --shadow-pop: var(--shadow-lg);
   --font-sans: 'Inter Variable', 'PingFang SC', 'HarmonyOS Sans SC', 'MiSans', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, sans-serif;
-  --radius-card: 22px;
+  --radius-card: 14px;
 }
 
 /* ---------- Base ---------- */
@@ -106,21 +113,12 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
-  font-feature-settings: 'cv11', 'ss01';
+  font-feature-settings: 'cv11';
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overscroll-behavior-y: none;
 }
-body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    radial-gradient(60vw 50vh at 12% -10%, var(--bg-glow-1), transparent 70%),
-    radial-gradient(50vw 45vh at 100% 0%, var(--bg-glow-2), transparent 70%);
-}
+
 ::selection {
   background: var(--accent-soft);
 }
@@ -159,17 +157,8 @@ input[type='number']::-webkit-outer-spin-button {
 }
 @utility glass {
   background: var(--glass);
-  backdrop-filter: saturate(180%) blur(20px);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
-}
-@utility text-gradient {
-  background: linear-gradient(120deg, var(--accent), var(--accent-2));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-@utility bg-gradient-accent {
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
 }
 @utility focus-ring {
   outline: none;
@@ -206,11 +195,11 @@ input[type='number']::-webkit-outer-spin-button {
 .md li + li { margin-top: 0.25em; }
 .md li::marker { color: var(--muted); }
 .md strong { font-weight: 650; color: var(--text); }
-.md a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.md a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 .md code { font-size: 0.85em; background: var(--surface-3); padding: 0.12em 0.4em; border-radius: 6px; }
 .md pre { background: var(--surface-2); border: 1px solid var(--border); padding: 0.9em 1em; border-radius: 14px; overflow-x: auto; }
 .md pre code { background: none; padding: 0; }
-.md blockquote { border-left: 3px solid var(--accent); padding: 0.2em 0 0.2em 0.9em; color: var(--text-2); }
+.md blockquote { border-left: 2px solid var(--border-strong); padding: 0.2em 0 0.2em 0.9em; color: var(--text-2); }
 .md hr { border: none; border-top: 1px dashed var(--border-strong); }
 .md table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.85rem; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; display: block; overflow-x: auto; }
 .md th, .md td { padding: 0.5em 0.8em; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
@@ -221,12 +210,12 @@ input[type='number']::-webkit-outer-spin-button {
 .caret::after {
   content: '';
   display: inline-block;
-  width: 0.5em;
+  width: 0.45em;
   height: 1em;
   margin-left: 2px;
   vertical-align: -0.15em;
   border-radius: 2px;
-  background: var(--accent);
+  background: var(--text);
   animation: blink 1s steps(2) infinite;
 }
 @keyframes blink { 50% { opacity: 0; } }
@@ -239,12 +228,6 @@ input[type='number']::-webkit-outer-spin-button {
   background: linear-gradient(90deg, var(--surface-2) 25%, var(--surface-3) 50%, var(--surface-2) 75%);
   background-size: 200% 100%;
   animation: shimmer 1.6s linear infinite;
-}
-
-@keyframes spin-slow { to { transform: rotate(360deg); } }
-.ai-orb {
-  background: conic-gradient(from 0deg, var(--accent), var(--accent-2), oklch(0.75 0.15 200), var(--accent));
-  animation: spin-slow 6s linear infinite;
 }
 
 /* Recharts focus outline removal */

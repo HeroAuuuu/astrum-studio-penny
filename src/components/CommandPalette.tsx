@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
-import { ChartPie, Eye, Home, ListOrdered, MessageCircle, Moon, Plus, Search, Settings, Sparkles, Target, Sun, CornerDownLeft } from 'lucide-react'
+import { ChartPie, Eye, Home, ListOrdered, MessageCircle, Moon, Plus, Search, Settings, PenLine, Target, Sun, CornerDownLeft } from 'lucide-react'
 import { useUI } from '../store/ui'
 import { useSettings } from '../store/settings'
 
@@ -38,7 +38,7 @@ export function CommandPalette() {
     }
     const base: Item[] = [
       { id: 'add', label: '记一笔', hint: 'N', icon: Plus, run: close(() => openForm()) },
-      { id: 'ai', label: 'AI 记账（文字 / 截图）', hint: 'A', icon: Sparkles, run: close(() => openQuick()) },
+      { id: 'ai', label: 'AI 记账（文字 / 截图）', hint: 'A', icon: PenLine, run: close(() => openQuick()) },
       { id: 'home', label: '首页', icon: Home, run: close(() => nav('/')) },
       { id: 'bills', label: '明细', icon: ListOrdered, run: close(() => nav('/bills')) },
       { id: 'stats', label: '统计 / AI 月报', icon: ChartPie, run: close(() => nav('/stats')) },
@@ -51,7 +51,7 @@ export function CommandPalette() {
     const k = q.trim()
     if (!k) return base
     const out = base.filter((x) => x.label.toLowerCase().includes(k.toLowerCase()))
-    if (/\d/.test(k)) out.unshift({ id: 'nl', label: `AI 记账：「${k}」`, icon: Sparkles, run: close(() => openQuick({ text: k })) })
+    if (/\d/.test(k)) out.unshift({ id: 'nl', label: `AI 记账：「${k}」`, icon: PenLine, run: close(() => openQuick({ text: k })) })
     out.push({ id: 'ask', label: `问 AI：${k}`, icon: MessageCircle, run: close(() => nav('/ai', { state: { q: k } })) })
     out.push({ id: 'search', label: `在明细中搜索「${k}」`, icon: Search, run: close(() => nav(`/bills?q=${encodeURIComponent(k)}`)) })
     return out
@@ -69,7 +69,7 @@ export function CommandPalette() {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: -8 }}
             transition={{ type: 'spring', stiffness: 500, damping: 36 }}
-            className="relative w-full max-w-lg overflow-hidden rounded-[24px] border border-line bg-surface shadow-pop"
+            className="relative w-full max-w-lg overflow-hidden rounded-2xl border border-line bg-surface shadow-pop"
           >
             <div className="flex items-center gap-3 border-b border-line px-4">
               <Search className="size-5 text-muted" />
@@ -97,7 +97,7 @@ export function CommandPalette() {
                   key={it.id}
                   onMouseEnter={() => setI(idx)}
                   onClick={it.run}
-                  className={clsx('flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-[14px] transition', idx === i ? 'bg-accent-soft text-accent' : 'text-fg-2')}
+                  className={clsx('flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[14px] transition', idx === i ? 'bg-surface-2 text-fg' : 'text-fg-2')}
                 >
                   <it.icon className="size-[18px] shrink-0" />
                   <span className="min-w-0 flex-1 truncate">{it.label}</span>

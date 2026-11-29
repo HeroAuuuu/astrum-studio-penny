@@ -9,7 +9,7 @@ export function MonthSwitcher({ value, onChange }: { value: string; onChange: (v
   const cur = currentPeriodKey()
   const isCur = value === cur
   return (
-    <div className="flex items-center rounded-2xl border border-line bg-surface p-0.5 shadow-card">
+    <div className="flex items-center rounded-xl border border-line bg-surface p-0.5 shadow-card">
       <button onClick={() => onChange(shiftPeriod(value, -1))} className="flex size-8 items-center justify-center rounded-xl text-fg-2 hover:bg-surface-2" aria-label="上个月">
         <ChevronLeft className="size-4" />
       </button>

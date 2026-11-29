@@ -1,7 +1,7 @@
 import clsx from 'clsx'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowRightLeft, CalendarDays, Delete, Sparkles, Trash2, Wallet, Hash } from 'lucide-react'
+import { ArrowRightLeft, CalendarDays, Delete, Trash2, Wallet, Hash } from 'lucide-react'
 import { Sheet, toast, confirmDialog } from './ui/overlay'
 import { CategoryIcon, Segmented, Button } from './ui'
 import { useAccounts, useCategories } from '../lib/hooks'
@@ -187,10 +187,10 @@ export function TransactionForm() {
       </div>
 
       {/* Amount */}
-      <div className="mt-4 flex items-end justify-between gap-3 rounded-3xl bg-surface-2 px-4 py-3.5">
+      <div className="mt-4 flex items-end justify-between gap-3 rounded-2xl bg-surface-2 px-4 py-3.5">
         <div className="flex min-w-0 items-center gap-2.5">
           {type === 'transfer' ? (
-            <span className="flex size-10 items-center justify-center rounded-[13px] bg-accent-soft text-accent">
+            <span className="flex size-10 items-center justify-center rounded-[11px] bg-surface-2 text-fg-2">
               <ArrowRightLeft className="size-[19px]" />
             </span>
           ) : (
@@ -218,7 +218,7 @@ export function TransactionForm() {
                 setCategoryId(c.id)
                 setCatTouched(true)
               }}
-              className="group flex flex-col items-center gap-1 rounded-2xl py-1 outline-none"
+              className="group flex flex-col items-center gap-1 rounded-xl py-1 outline-none"
             >
               <span className={clsx('rounded-[15px] p-0.5 transition', categoryId === c.id ? 'ring-2' : 'ring-0 group-hover:scale-105')} style={{ ['--tw-ring-color' as string]: c.color }}>
                 <CategoryIcon icon={c.icon} color={c.color} />
@@ -272,9 +272,7 @@ export function TransactionForm() {
           />
           <AnimatePresence>
             {!catTouched && note && type !== 'transfer' && cat && (
-              <motion.span initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} className="absolute right-2 top-1/2 -translate-y-1/2 text-accent" title="已智能匹配分类">
-                <Sparkles className="size-4" />
-              </motion.span>
+              <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute right-2 top-1/2 -translate-y-1/2 rounded bg-surface-3 px-1 text-[10px] text-muted" title="已根据备注自动匹配分类">自动</motion.span>
             )}
           </AnimatePresence>
           {!note && <Hash className="pointer-events-none absolute right-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted" />}
@@ -301,7 +299,7 @@ export function TransactionForm() {
           type="button"
           onClick={() => save(false)}
           disabled={saving}
-          className="h-[52px] rounded-2xl bg-gradient-accent text-[15px] font-semibold text-white shadow-[0_8px_24px_-10px_var(--accent)] transition active:scale-95 disabled:opacity-60"
+          className="h-[52px] rounded-xl bg-accent text-accent-fg text-[15px] font-semibold transition active:scale-95 disabled:opacity-60"
         >
           {hasOp ? '=' : '完成'}
         </button>
@@ -317,7 +315,7 @@ function Key({ children, onClick, muted, disabled }: { children: React.ReactNode
       onClick={onClick}
       disabled={disabled}
       className={clsx(
-        'num flex h-[52px] items-center justify-center rounded-2xl text-[21px] font-medium transition active:scale-95 active:bg-surface-3',
+        'num flex h-[52px] items-center justify-center rounded-xl text-[21px] font-medium transition active:scale-95 active:bg-surface-3',
         muted ? 'bg-surface-2 text-fg-2' : 'bg-surface-2/60 text-fg hover:bg-surface-2',
       )}
     >
@@ -328,7 +326,7 @@ function Key({ children, onClick, muted, disabled }: { children: React.ReactNode
 
 function AccountPick({ label, value, onChange, accs }: { label: string; value: string; onChange: (v: string) => void; accs: { id: string; name: string }[] }) {
   return (
-    <label className="block rounded-2xl bg-surface-2 px-3 py-2">
+    <label className="block rounded-xl bg-surface-2 px-3 py-2">
       <div className="text-[11px] text-muted">{label}</div>
       <select value={value} onChange={(e) => onChange(e.target.value)} className="w-full appearance-none bg-transparent text-[15px] font-medium outline-none">
         <option value="" disabled>

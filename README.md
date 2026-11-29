@@ -1,10 +1,12 @@
-# Penny 记账 💸
+# Penny 记账
 
-> 本地优先、AI 驱动、为学生设计的记账网站 —— **penny.astrunstudio.top**
+> 本地优先、为学生设计的记账网站，可接入你自己的 AI —— **penny.astrunstudio.top**
+>
+> Astrum Studio
 
 数据、API Key、AI 请求全部只在你的浏览器里：账本存在 IndexedDB，Key 存在 localStorage，AI 请求由浏览器直接发往你选择的模型服务商，没有任何后端。
 
-## ✨ 功能
+## 功能
 
 **记账**
 - 计算器键盘（支持 `12+8-3`）、键盘快捷输入、「再记一笔」连记
@@ -20,7 +22,7 @@
 - AI 助手（Agent）：11 个工具直接读写账本 —— 查账、统计对比、记账、改账、删账（需确认）、设预算、建心愿、建订阅；所有写操作一键撤销；展示思考过程
 - AI 洞察：首页自动生成 3 条个性化洞察
 - AI 月报：消费结构、拿铁因子、下月行动计划与预算建议（流式生成，自动保存）
-- 三种性格：暖心搭子 / 专业顾问 / 毒舌教练
+- 三种语气：温和 / 专业 / 严格
 - 未配置 AI 时，一句话记账自动降级为本地规则解析
 
 **学生向**
@@ -29,12 +31,12 @@
 - 分类预算（外卖、奶茶…）、攒钱心愿（每天需存多少）、预算节奏曲线
 
 **体验**
-- 浅色 / 深色 / 跟随系统，6 种主题色；手机端底部导航 + 底部弹出面板，桌面端侧边栏
+- 浅色 / 深色 / 跟随系统，6 种低饱和主题色（墨、松、靛、砖、赭、梅）；手机端底部导航 + 底部弹出面板，桌面端侧边栏
 - PWA：可安装到桌面/主屏幕，离线可用
 - `⌘K` 命令面板、`N` 记一笔、`A` AI 记账、`/` AI 助手
 - 隐藏金额、JSON 完整备份/恢复、CSV 导出、示例数据
 
-## 🚀 部署到 Cloudflare Pages
+## 部署到 Cloudflare Pages
 
 1. 推送到 GitHub 仓库
 2. Cloudflare 控制台 → Workers & Pages → 创建 → Pages → 连接到 Git，选择仓库
@@ -47,7 +49,7 @@
 
 SPA 路由由 Cloudflare Pages 自动处理（没有 404.html 时自动回退到 index.html）；`public/_headers` 配置了安全头与静态资源缓存。
 
-## 🛠 本地开发
+## 本地开发
 
 ```bash
 npm install
@@ -58,11 +60,11 @@ npm run build      # 构建到 dist/
 
 技术栈：React 19 · TypeScript · Vite · Tailwind CSS v4 · Motion · Recharts · Dexie (IndexedDB) · Zustand · Anthropic SDK
 
-## 🔐 关于 AI 与跨域（CORS）
+## 关于 AI 与跨域（CORS）
 
 浏览器直连要求服务商允许跨域请求。如遇「网络请求失败」，可换一个服务商，或在「Base URL」填入一个支持 CORS 的 OpenAI 兼容中转地址。Ollama 本地模型需以 `OLLAMA_ORIGINS=*` 启动。
 
-## 📁 目录
+## 目录
 
 ```
 src/

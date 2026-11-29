@@ -66,7 +66,7 @@ export default function Bills() {
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="搜索备注、分类、#标签、金额"
-            className="h-11 w-full rounded-2xl border border-line bg-surface pl-10 pr-9 text-[14px] shadow-card outline-none transition placeholder:text-muted focus:border-accent focus:ring-4 focus:ring-accent-soft"
+            className="h-11 w-full rounded-xl border border-line bg-surface pl-10 pr-9 text-[14px] shadow-card outline-none transition placeholder:text-muted focus:border-accent focus:ring-4 focus:ring-accent-soft"
           />
           {q && (
             <button onClick={() => setQ('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted" aria-label="清除">
@@ -77,7 +77,7 @@ export default function Bills() {
         <Segmented layoutId="bill-scope" value={scope} onChange={setScope} options={[{ value: 'period', label: '本期' }, { value: 'all', label: '全部' }]} />
         <button
           onClick={() => setShowFilter((v) => !v)}
-          className={clsx('relative flex h-11 items-center gap-1.5 rounded-2xl border px-3.5 text-[13.5px] font-medium transition', showFilter ? 'border-accent bg-accent-soft text-accent' : 'border-line bg-surface text-fg-2')}
+          className={clsx('relative flex h-11 items-center gap-1.5 rounded-xl border px-3.5 text-[13.5px] font-medium transition', showFilter ? 'border-accent bg-accent-soft text-accent' : 'border-line bg-surface text-fg-2')}
         >
           <SlidersHorizontal className="size-4" /> 筛选
           {activeFilters > 0 && <span className="flex size-5 items-center justify-center rounded-full bg-accent text-[11px] text-accent-fg">{activeFilters}</span>}
@@ -130,7 +130,7 @@ export default function Bills() {
         {all === undefined ? (
           <div className="space-y-2 p-2">
             {[0, 1, 2, 3, 4].map((i) => (
-              <div key={i} className="shimmer h-14 rounded-2xl" />
+              <div key={i} className="shimmer h-14 rounded-xl" />
             ))}
           </div>
         ) : list.length ? (

@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { useEffect, useRef, useState } from 'react'
-import { Check, ChevronRight, Database, Download, Eye, EyeOff, ExternalLink, FileSpreadsheet, KeyRound, Monitor, Moon, Palette, RefreshCw, Shield, Sparkles, Sun, Tags, Trash2, Upload, User, Wallet, Zap, Plus, Archive, Code2 } from 'lucide-react'
+import { Check, ChevronRight, Database, Download, Eye, EyeOff, ExternalLink, FileSpreadsheet, KeyRound, Monitor, Moon, Palette, RefreshCw, Shield, Cpu, Sun, Tags, Trash2, Upload, User, Wallet, Zap, Plus, Archive, Code2 } from 'lucide-react'
 import { Page, PageHeader } from '../components/Layout'
 import { Badge, Button, Card, CategoryIcon, Field, Input, Segmented, Select, Switch } from '../components/ui'
 import { Sheet, toast, confirmDialog } from '../components/ui/overlay'
@@ -17,12 +17,12 @@ import { clearAll, loadDemo } from '../lib/demo'
 import { fmt } from '../lib/format'
 
 const ACCENTS: { id: Accent; color: string; name: string }[] = [
-  { id: 'violet', color: 'oklch(0.58 0.2 285)', name: '星紫' },
-  { id: 'blue', color: 'oklch(0.58 0.18 255)', name: '海蓝' },
-  { id: 'teal', color: 'oklch(0.58 0.13 190)', name: '青碧' },
-  { id: 'green', color: 'oklch(0.58 0.16 150)', name: '薄荷' },
-  { id: 'orange', color: 'oklch(0.62 0.18 50)', name: '橘子' },
-  { id: 'pink', color: 'oklch(0.6 0.19 350)', name: '樱粉' },
+  { id: 'ink', color: 'oklch(0.235 0.006 60)', name: '墨' },
+  { id: 'forest', color: 'oklch(0.46 0.075 158)', name: '松' },
+  { id: 'navy', color: 'oklch(0.42 0.085 258)', name: '靛' },
+  { id: 'brick', color: 'oklch(0.5 0.12 35)', name: '砖' },
+  { id: 'ochre', color: 'oklch(0.58 0.11 72)', name: '赭' },
+  { id: 'plum', color: 'oklch(0.45 0.08 340)', name: '梅' },
 ]
 
 export default function Settings() {
@@ -53,7 +53,7 @@ function Section({ id, icon: Icon, title, children, desc }: { id?: string; icon:
   return (
     <Card id={id} className="scroll-mt-24 p-5">
       <div className="mb-4 flex items-start gap-3">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-fg-2">
           <Icon className="size-[18px]" />
         </span>
         <div>
@@ -125,7 +125,7 @@ function AISection() {
   }
 
   return (
-    <Section id="ai" icon={Sparkles} title="AI 模型" desc="自带 Key（BYOK）。Key 只存在本机浏览器，请求从你的浏览器直接发往模型服务商，不经过任何中转服务器。">
+    <Section id="ai" icon={Cpu} title="AI 模型" desc="自带 Key（BYOK）。Key 只存在本机浏览器，请求从你的浏览器直接发往模型服务商，不经过任何中转服务器。">
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
         {PROVIDERS.map((x) => {
           const configured = !!s.providers[x.id]?.apiKey || (!x.needsKey && !!s.providers[x.id])
@@ -134,8 +134,8 @@ function AISection() {
               key={x.id}
               onClick={() => s.set({ aiProvider: x.id })}
               className={clsx(
-                'relative flex h-[58px] flex-col items-center justify-center rounded-2xl border px-1 text-center text-[13px] font-medium transition',
-                s.aiProvider === x.id ? 'border-accent bg-accent-soft text-accent' : 'border-line bg-surface-2/50 text-fg-2 hover:border-line-strong',
+                'relative flex h-[58px] flex-col items-center justify-center rounded-xl border px-1 text-center text-[13px] font-medium transition',
+                s.aiProvider === x.id ? 'border-fg bg-surface text-fg ring-1 ring-fg' : 'border-line bg-surface-2/50 text-fg-2 hover:border-line-strong',
               )}
             >
               {x.name}
@@ -146,7 +146,7 @@ function AISection() {
         })}
       </div>
 
-      {p.note && <div className="mt-3 rounded-2xl bg-surface-2 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-fg-2">{p.note}</div>}
+      {p.note && <div className="mt-3 rounded-xl bg-surface-2 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-fg-2">{p.note}</div>}
 
       <div className="mt-4 space-y-3.5">
         {(p.needsKey || p.id === 'custom') && (
@@ -199,7 +199,7 @@ function AISection() {
           </datalist>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {p.models.map((m) => (
-              <button key={m} onClick={() => s.setProvider(p.id, { model: m })} className={clsx('rounded-full px-2.5 py-1 font-mono text-[11.5px] transition', model === m ? 'bg-accent text-accent-fg' : 'bg-surface-2 text-fg-2 hover:bg-surface-3')}>
+              <button key={m} onClick={() => s.setProvider(p.id, { model: m })} className={clsx('rounded-full px-2.5 py-1 font-mono text-[11.5px] transition', model === m ? 'bg-fg text-bg' : 'bg-surface-2 text-fg-2 hover:bg-surface-3')}>
                 {m}
               </button>
             ))}
@@ -225,9 +225,9 @@ function AISection() {
             value={s.aiPersona}
             onChange={(v) => s.set({ aiPersona: v as typeof s.aiPersona })}
             options={[
-              { value: 'buddy', label: '😊 暖心搭子' },
-              { value: 'pro', label: '🧐 专业顾问' },
-              { value: 'strict', label: '😤 毒舌教练' },
+              { value: 'buddy', label: '温和' },
+              { value: 'pro', label: '专业' },
+              { value: 'strict', label: '严格' },
             ]}
             className="w-36"
           />
@@ -242,7 +242,7 @@ function AISection() {
         </Row>
       </div>
 
-      <div className="mt-3 flex gap-2.5 rounded-2xl bg-surface-2 p-3.5 text-[12px] leading-relaxed text-fg-2">
+      <div className="mt-3 flex gap-2.5 rounded-xl bg-surface-2 p-3.5 text-[12px] leading-relaxed text-fg-2">
         <Shield className="mt-0.5 size-4 shrink-0 text-income" />
         <div>
           隐私：只有当你使用 AI 功能时，相关的账目摘要才会发送给你选择的模型服务商。若遇到「网络请求失败」，通常是该服务商不允许浏览器直连（CORS），可换服务商或使用支持 CORS 的中转 Base URL。
@@ -272,8 +272,8 @@ function AppearanceSection() {
       <div className="mt-4 grid grid-cols-6 gap-2">
         {ACCENTS.map((a) => (
           <button key={a.id} onClick={() => s.set({ accent: a.id })} className="flex flex-col items-center gap-1.5">
-            <span className={clsx('flex size-10 items-center justify-center rounded-2xl text-white transition', s.accent === a.id && 'ring-2 ring-offset-2 ring-offset-surface')} style={{ background: a.color, ['--tw-ring-color' as string]: a.color }}>
-              {s.accent === a.id && <Check className="size-5" strokeWidth={3} />}
+            <span className={clsx('flex size-9 items-center justify-center rounded-full text-white transition', s.accent === a.id && 'ring-2 ring-offset-2 ring-offset-surface')} style={{ background: a.color, ['--tw-ring-color' as string]: 'var(--border-strong)' }}>
+              {s.accent === a.id && <Check className="size-4" strokeWidth={3} />}
             </span>
             <span className="text-[11.5px] text-muted">{a.name}</span>
           </button>
@@ -317,12 +317,12 @@ function ManageSection() {
   const [open, setOpen] = useState<'cat' | 'acc' | null>(null)
   return (
     <Section icon={Tags} title="分类与账户">
-      <button onClick={() => setOpen('cat')} className="flex w-full items-center gap-3 rounded-2xl p-2 text-left transition hover:bg-surface-2">
+      <button onClick={() => setOpen('cat')} className="flex w-full items-center gap-3 rounded-xl p-2 text-left transition hover:bg-surface-2">
         <Tags className="size-5 text-muted" />
         <span className="flex-1 text-[14px] font-medium">管理分类</span>
         <ChevronRight className="size-4 text-muted" />
       </button>
-      <button onClick={() => setOpen('acc')} className="flex w-full items-center gap-3 rounded-2xl p-2 text-left transition hover:bg-surface-2">
+      <button onClick={() => setOpen('acc')} className="flex w-full items-center gap-3 rounded-xl p-2 text-left transition hover:bg-surface-2">
         <Wallet className="size-5 text-muted" />
         <span className="flex-1 text-[14px] font-medium">管理账户</span>
         <ChevronRight className="size-4 text-muted" />
@@ -349,7 +349,7 @@ function CategoryManager({ open, onClose }: { open: boolean; onClose: () => void
         </div>
         <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
           {list.map((c) => (
-            <button key={c.id} onClick={() => setEdit(c)} className={clsx('flex items-center gap-2.5 rounded-2xl border border-line p-2 text-left transition hover:border-line-strong', c.hidden && 'opacity-45')}>
+            <button key={c.id} onClick={() => setEdit(c)} className={clsx('flex items-center gap-2.5 rounded-xl border border-line p-2 text-left transition hover:border-line-strong', c.hidden && 'opacity-45')}>
               <CategoryIcon icon={c.icon} color={c.color} size="sm" />
               <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium">{c.name}</span>
               {c.hidden && <Badge>隐藏</Badge>}
@@ -370,7 +370,7 @@ function CategoryManager({ open, onClose }: { open: boolean; onClose: () => void
                 <button key={c} onClick={() => setEdit({ ...edit, color: c })} className={clsx('size-7 rounded-full', edit.color === c && 'ring-2 ring-offset-2 ring-offset-surface')} style={{ background: c, ['--tw-ring-color' as string]: c }} aria-label={c} />
               ))}
             </div>
-            <div className="grid max-h-48 grid-cols-8 gap-1.5 overflow-y-auto rounded-2xl bg-surface-2 p-2 sm:grid-cols-10">
+            <div className="grid max-h-48 grid-cols-8 gap-1.5 overflow-y-auto rounded-xl bg-surface-2 p-2 sm:grid-cols-10">
               {ICON_NAMES.map((n) => (
                 <button key={n} onClick={() => setEdit({ ...edit, icon: n })} className={clsx('rounded-xl p-0.5 transition', edit.icon === n ? 'bg-surface ring-2 ring-accent' : 'hover:bg-surface')}>
                   <CategoryIcon icon={n} color={edit.icon === n ? edit.color : 'var(--muted)'} size="sm" className="!bg-transparent" />
@@ -429,7 +429,7 @@ function AccountManager({ open, onClose }: { open: boolean; onClose: () => void 
     <Sheet open={open} onClose={onClose} title="管理账户">
       <div className="space-y-1.5">
         {accs.map((a) => (
-          <div key={a.id} className={clsx('flex items-center gap-3 rounded-2xl border border-line p-2', a.archived && 'opacity-50')}>
+          <div key={a.id} className={clsx('flex items-center gap-3 rounded-xl border border-line p-2', a.archived && 'opacity-50')}>
             <CategoryIcon icon={a.icon} color={a.color} size="sm" />
             <input defaultValue={a.name} onBlur={(e) => e.target.value.trim() && db.accounts.update(a.id, { name: e.target.value.trim() })} className="min-w-0 flex-1 bg-transparent text-[14px] font-medium outline-none" />
             <button onClick={() => db.accounts.update(a.id, { archived: !a.archived })} className="flex h-8 items-center gap-1 rounded-xl px-2 text-[12px] text-muted hover:bg-surface-2" title={a.archived ? '恢复' : '归档'}>
@@ -502,7 +502,7 @@ function DataSection() {
         <DataBtn icon={Upload} title="完整备份" desc="导出 JSON" onClick={exportBackup} />
         <DataBtn icon={RefreshCw} title="恢复备份" desc="从 JSON 导入" onClick={() => backupRef.current?.click()} />
       </div>
-      <details className="mt-3 rounded-2xl bg-surface-2 px-3.5 py-2.5 text-[12.5px] text-fg-2">
+      <details className="mt-3 rounded-xl bg-surface-2 px-3.5 py-2.5 text-[12.5px] text-fg-2">
         <summary className="cursor-pointer font-medium">如何导出微信 / 支付宝账单？</summary>
         <div className="mt-2 space-y-1.5 leading-relaxed">
           <p><b>支付宝</b>：我的 → 账单 → 右上角 ··· → 开具交易流水证明 → 用于个人对账 → 发送到邮箱，解压得到 CSV。</p>
@@ -543,9 +543,9 @@ function DataSection() {
         {preview && (
           <>
             <div className="grid grid-cols-3 gap-2 text-center">
-              <div className="rounded-2xl bg-surface-2 p-3"><div className="num text-[20px] font-bold text-accent">{preview.drafts.length}</div><div className="text-[12px] text-muted">待导入</div></div>
-              <div className="rounded-2xl bg-surface-2 p-3"><div className="num text-[20px] font-bold">{preview.dup}</div><div className="text-[12px] text-muted">已存在</div></div>
-              <div className="rounded-2xl bg-surface-2 p-3"><div className="num text-[20px] font-bold">{preview.skipped}</div><div className="text-[12px] text-muted">跳过</div></div>
+              <div className="rounded-xl bg-surface-2 p-3"><div className="num text-[20px] font-bold">{preview.drafts.length}</div><div className="text-[12px] text-muted">待导入</div></div>
+              <div className="rounded-xl bg-surface-2 p-3"><div className="num text-[20px] font-bold">{preview.dup}</div><div className="text-[12px] text-muted">已存在</div></div>
+              <div className="rounded-xl bg-surface-2 p-3"><div className="num text-[20px] font-bold">{preview.skipped}</div><div className="text-[12px] text-muted">跳过</div></div>
             </div>
             <div className="mt-3 max-h-72 space-y-1 overflow-y-auto">
               {preview.drafts.slice(0, 100).map((d, i) => {
@@ -585,8 +585,8 @@ function DataSection() {
 
 function DataBtn({ icon: Icon, title, desc, onClick }: { icon: typeof User; title: string; desc: string; onClick: () => void }) {
   return (
-    <button onClick={onClick} className="flex items-center gap-3 rounded-2xl border border-line p-3 text-left transition hover:border-accent hover:bg-accent-soft/40">
-      <Icon className="size-5 shrink-0 text-accent" />
+    <button onClick={onClick} className="flex items-center gap-3 rounded-xl border border-line p-3 text-left transition hover:border-line-strong hover:bg-surface-2">
+      <Icon className="size-5 shrink-0 text-fg-2" />
       <div className="min-w-0">
         <div className="truncate text-[13.5px] font-semibold">{title}</div>
         <div className="truncate text-[11.5px] text-muted">{desc}</div>
@@ -598,11 +598,11 @@ function DataBtn({ icon: Icon, title, desc, onClick }: { icon: typeof User; titl
 function About() {
   return (
     <Card className="p-5 text-center">
-      <img src="/favicon.svg" alt="" className="mx-auto size-12 rounded-2xl" />
+      <img src="/favicon.svg" alt="" className="mx-auto size-10 rounded-lg" />
       <div className="mt-2 text-[15px] font-semibold">Penny 记账 v1.0</div>
-      <div className="mt-1 text-[12px] leading-relaxed text-muted">本地优先 · 隐私至上 · AI 驱动<br />可安装为 App：浏览器菜单 → 添加到主屏幕 / 安装应用</div>
+      <div className="mt-1 text-[12px] leading-relaxed text-muted">本地优先 · 数据不出浏览器<br />可安装为 App：浏览器菜单 → 添加到主屏幕 / 安装应用</div>
       <div className="mt-2 flex items-center justify-center gap-1 text-[11.5px] text-muted">
-        <Code2 className="size-3.5" /> Made with ♥ by AstrunStudio
+        <Code2 className="size-3.5" /> Astrum Studio
       </div>
     </Card>
   )

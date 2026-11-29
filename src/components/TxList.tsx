@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { motion } from 'motion/react'
-import { ArrowRightLeft, Repeat, Sparkles, ScanLine, FileSpreadsheet } from 'lucide-react'
+import { ArrowRightLeft, Repeat, MessageSquareText, ScanLine, FileSpreadsheet } from 'lucide-react'
 import type { Transaction } from '../lib/db'
 import { useAccountMap, useCategoryMap } from '../lib/hooks'
 import { fmt, relDate, round2, weekday } from '../lib/format'
@@ -15,7 +15,7 @@ export function TxRow({ t, index = 0 }: { t: Transaction; index?: number }) {
   const c = cmap.get(t.categoryId)
   const acc = amap.get(t.accountId)
   const isTransfer = t.type === 'transfer'
-  const SrcIcon = t.source === 'ai' ? Sparkles : t.source === 'image' ? ScanLine : t.source === 'recurring' ? Repeat : t.source === 'import' ? FileSpreadsheet : null
+  const SrcIcon = t.source === 'ai' ? MessageSquareText : t.source === 'image' ? ScanLine : t.source === 'recurring' ? Repeat : t.source === 'import' ? FileSpreadsheet : null
   return (
     <motion.button
       type="button"
@@ -23,10 +23,10 @@ export function TxRow({ t, index = 0 }: { t: Transaction; index?: number }) {
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0, transition: { delay: Math.min(index, 12) * 0.02 } }}
       onClick={() => openForm({ edit: t })}
-      className="group flex w-full items-center gap-3 rounded-2xl px-2 py-2 text-left transition hover:bg-surface-2"
+      className="group flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition hover:bg-surface-2"
     >
       {isTransfer ? (
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-[13px] bg-accent-soft text-accent">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-[11px] bg-surface-2 text-fg-2">
           <ArrowRightLeft className="size-[19px]" />
         </span>
       ) : (
@@ -35,7 +35,7 @@ export function TxRow({ t, index = 0 }: { t: Transaction; index?: number }) {
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
           <span className="truncate text-[14.5px] font-medium">{t.note || (isTransfer ? '转账' : c?.name ?? '未分类')}</span>
-          {SrcIcon && <SrcIcon className="size-3 shrink-0 text-accent opacity-70" />}
+          {SrcIcon && <SrcIcon className="size-3 shrink-0 text-muted" />}
         </div>
         <div className="flex items-center gap-1 truncate text-[12px] text-muted">
           {isTransfer ? (
@@ -51,7 +51,7 @@ export function TxRow({ t, index = 0 }: { t: Transaction; index?: number }) {
           )}
           {t.time && <span>· {t.time}</span>}
           {t.tags.map((g) => (
-            <span key={g} className="rounded-md bg-accent-soft px-1 text-[10.5px] text-accent">
+            <span key={g} className="rounded-md bg-surface-2 px-1 text-[10.5px] text-fg-2">
               #{g}
             </span>
           ))}

@@ -87,7 +87,7 @@ function BudgetCard() {
         {exp.map((c) => {
           const spent = s.byCategory.find((x) => x.id === c.id)?.amount ?? 0
           return (
-            <div key={c.id} className="flex items-center gap-3 rounded-2xl px-1 py-1">
+            <div key={c.id} className="flex items-center gap-3 rounded-xl px-1 py-1">
               <CategoryIcon icon={c.icon} color={c.color} size="sm" />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between text-[13px]">
@@ -122,10 +122,10 @@ function GoalsCard() {
   return (
     <Card className="p-5">
       <CardTitle action={<Button size="sm" variant="soft" onClick={() => setEdit({ color: PALETTE[5], icon: 'Target' })}><Plus className="size-4" /> 新心愿</Button>}>
-        <span className="flex items-center gap-1.5"><PiggyBank className="size-4 text-accent" /> 攒钱心愿</span>
+        <span className="flex items-center gap-1.5"><PiggyBank className="size-4 text-muted" /> 攒钱心愿</span>
       </CardTitle>
       {goals.length === 0 ? (
-        <Empty icon={<Target className="size-7" />} title="给自己定个小目标" desc="新 Switch、寒假旅行、考研资料……存到就能买！" />
+        <Empty icon={<Target className="size-7" />} title="还没有心愿" desc="新耳机、寒假旅行、考研资料，设个目标慢慢存" />
       ) : (
         <div className="space-y-3">
           {goals.map((g, i) => {
@@ -133,13 +133,13 @@ function GoalsCard() {
             const daysLeft = g.deadline ? dayjs(g.deadline).diff(dayjs(), 'day') : null
             const perDay = daysLeft && daysLeft > 0 ? round2(Math.max(g.target - g.saved, 0) / daysLeft) : null
             return (
-              <motion.div key={g.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0, transition: { delay: i * 0.05 } }} className="rounded-2xl border border-line p-3.5">
+              <motion.div key={g.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0, transition: { delay: i * 0.05 } }} className="rounded-xl border border-line p-3.5">
                 <div className="flex items-center gap-3">
                   <CategoryIcon icon={g.icon} color={g.color} />
                   <button className="min-w-0 flex-1 text-left" onClick={() => setEdit(g)}>
                     <div className="flex items-center gap-2">
                       <span className="truncate text-[14.5px] font-semibold">{g.name}</span>
-                      {r >= 1 && <Badge tone="income">已达成 🎉</Badge>}
+                      {r >= 1 && <Badge tone="income">已达成</Badge>}
                     </div>
                     <div className="num text-[12px] text-muted">
                       {fmt(g.saved)} / {fmt(g.target)}
@@ -209,7 +209,7 @@ function GoalsCard() {
             const n = parseFloat(amt)
             if (!n || !deposit) return
             await db.goals.update(deposit.id, { saved: round2(Math.max(0, deposit.saved + n)) })
-            if (deposit.saved < deposit.target && deposit.saved + n >= deposit.target) toast.success(`🎉 「${deposit.name}」达成啦！`)
+            if (deposit.saved < deposit.target && deposit.saved + n >= deposit.target) toast.success(`「${deposit.name}」已达成`)
             else toast.success('已存入')
             setDeposit(null)
           }}
@@ -232,13 +232,13 @@ function RecurringCard() {
   return (
     <Card className="p-5">
       <CardTitle action={<Button size="sm" variant="soft" onClick={() => setEdit({ type: 'expense', freq: 'monthly', nextDate: today(), categoryId: 'sub', accountId: accs[0]?.id, active: true })}><Plus className="size-4" /> 添加</Button>}>
-        <span className="flex items-center gap-1.5"><Repeat className="size-4 text-accent" /> 订阅与固定收支</span>
+        <span className="flex items-center gap-1.5"><Repeat className="size-4 text-muted" /> 订阅与固定收支</span>
       </CardTitle>
       {list.length === 0 ? (
         <Empty icon={<CalendarClock className="size-7" />} title="会员、话费、生活费…" desc="添加后到期自动记账，再也不会漏记" />
       ) : (
         <>
-          <div className="mb-3 rounded-2xl bg-surface-2 px-3.5 py-2.5 text-[12.5px] text-fg-2">
+          <div className="mb-3 rounded-xl bg-surface-2 px-3.5 py-2.5 text-[12.5px] text-fg-2">
             固定支出约 <span className="num font-semibold text-fg">{fmt(monthly)}</span> / 月，一年就是 <span className="num font-semibold text-expense">{fmt(round2(monthly * 12))}</span>
           </div>
           <div className="space-y-1">
@@ -246,7 +246,7 @@ function RecurringCard() {
               const c = cats.find((x) => x.id === r.categoryId)
               const d = dayjs(r.nextDate).diff(dayjs().startOf('day'), 'day')
               return (
-                <button key={r.id} onClick={() => setEdit(r)} className={clsx('flex w-full items-center gap-3 rounded-2xl p-2 text-left transition hover:bg-surface-2', !r.active && 'opacity-50')}>
+                <button key={r.id} onClick={() => setEdit(r)} className={clsx('flex w-full items-center gap-3 rounded-xl p-2 text-left transition hover:bg-surface-2', !r.active && 'opacity-50')}>
                   <CategoryIcon icon={c?.icon} color={c?.color} size="sm" />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[14px] font-medium">{r.name}</div>
@@ -325,21 +325,21 @@ function AccountsCard() {
   return (
     <Card className="p-5">
       <CardTitle>
-        <span className="flex items-center gap-1.5"><Wallet className="size-4 text-accent" /> 账户余额</span>
+        <span className="flex items-center gap-1.5"><Wallet className="size-4 text-muted" /> 账户余额</span>
       </CardTitle>
       <div className="mb-3 grid grid-cols-2 gap-2.5">
-        <div className="rounded-2xl bg-surface-2 px-3.5 py-2.5">
+        <div className="rounded-xl bg-surface-2 px-3.5 py-2.5">
           <div className="text-[12px] text-muted">可用资产</div>
           <div className="num text-[18px] font-bold">{fmt(total)}</div>
         </div>
-        <div className="rounded-2xl bg-surface-2 px-3.5 py-2.5">
+        <div className="rounded-xl bg-surface-2 px-3.5 py-2.5">
           <div className="text-[12px] text-muted">花呗/信用待还</div>
           <div className={clsx('num text-[18px] font-bold', debt < 0 && 'text-expense')}>{fmt(Math.abs(Math.min(debt, 0)))}</div>
         </div>
       </div>
       <div className="space-y-1">
         {accs.filter((a) => !a.archived).map((a) => (
-          <button key={a.id} onClick={() => { setAdjust({ id: a.id, name: a.name, cur: bal.get(a.id) ?? 0 }); setV(String(round2(bal.get(a.id) ?? 0))) }} className="flex w-full items-center gap-3 rounded-2xl p-2 text-left transition hover:bg-surface-2">
+          <button key={a.id} onClick={() => { setAdjust({ id: a.id, name: a.name, cur: bal.get(a.id) ?? 0 }); setV(String(round2(bal.get(a.id) ?? 0))) }} className="flex w-full items-center gap-3 rounded-xl p-2 text-left transition hover:bg-surface-2">
             <CategoryIcon icon={a.icon} color={a.color} size="sm" />
             <span className="flex-1 text-[14px] font-medium">{a.name}</span>
             <span className={clsx('num text-[14px] font-semibold', (bal.get(a.id) ?? 0) < 0 && 'text-expense')}>{fmt(round2(bal.get(a.id) ?? 0))}</span>

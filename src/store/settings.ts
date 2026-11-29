@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 
 export type Theme = 'light' | 'dark' | 'system'
-export type Accent = 'violet' | 'blue' | 'teal' | 'green' | 'orange' | 'pink'
+export type Accent = 'ink' | 'forest' | 'navy' | 'brick' | 'ochre' | 'plum'
 
 export interface ProviderConfig {
   apiKey: string
@@ -34,7 +34,7 @@ export const useSettings = create<Settings>()(
   persist(
     (set) => ({
       theme: 'system',
-      accent: 'violet',
+      accent: 'ink',
       currency: '¥',
       monthStartDay: 1,
       hideAmounts: false,
@@ -55,7 +55,15 @@ export const useSettings = create<Settings>()(
           },
         })),
     }),
-    { name: 'penny-settings', version: 1 },
+    {
+      name: 'penny-settings',
+      version: 2,
+      migrate: (state, version) => {
+        const s = state as Partial<Settings>
+        if (version < 2) s.accent = 'ink'
+        return s as Settings
+      },
+    },
   ),
 )
 
@@ -64,5 +72,5 @@ export function applyTheme(theme: Theme, accent: Accent) {
   document.documentElement.classList.toggle('dark', dark)
   document.documentElement.dataset.accent = accent
   const meta = document.querySelector('meta[name="theme-color"]')
-  meta?.setAttribute('content', dark ? '#0b0b12' : '#f8f7fc')
+  meta?.setAttribute('content', dark ? '#1b1a18' : '#faf9f7')
 }

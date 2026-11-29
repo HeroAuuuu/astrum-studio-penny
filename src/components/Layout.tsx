@@ -1,7 +1,7 @@
 import clsx from 'clsx'
 import { motion } from 'motion/react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { ChartPie, Home, ListOrdered, MessageCircle, Plus, Settings, Sparkles, Target, Eye, EyeOff, Search } from 'lucide-react'
+import { ChartPie, Home, ListOrdered, MessageCircle, Plus, Settings, PenLine, Target, Eye, EyeOff, Search } from 'lucide-react'
 import { useUI } from '../store/ui'
 import { useSettings } from '../store/settings'
 import { Kbd } from './ui'
@@ -18,10 +18,10 @@ const NAV = [
 export function Logo({ className }: { className?: string }) {
   return (
     <div className={clsx('flex items-center gap-2.5', className)}>
-      <img src="/favicon.svg" className="size-9 rounded-[11px] shadow-[0_6px_18px_-6px_var(--accent)]" alt="" />
+      <img src="/favicon.svg" className="size-8 rounded-lg" alt="" />
       <div className="leading-tight">
         <div className="text-[17px] font-bold tracking-tight">Penny</div>
-        <div className="text-[11px] text-muted">AI 学生记账本</div>
+        <div className="text-[11px] text-muted">学生记账本</div>
       </div>
     </div>
   )
@@ -37,11 +37,11 @@ export function Layout() {
   return (
     <div className="min-h-dvh">
       {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[248px] flex-col border-r border-line bg-glass p-4 glass md:flex">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[248px] flex-col border-r border-line bg-bg p-4 md:flex">
         <Logo className="px-2 pb-6 pt-2" />
         <button
           onClick={() => setPalette(true)}
-          className="mb-4 flex h-10 items-center gap-2 rounded-2xl border border-line bg-surface-2 px-3 text-[13px] text-muted transition hover:border-line-strong"
+          className="mb-4 flex h-10 items-center gap-2 rounded-xl border border-line bg-surface-2 px-3 text-[13px] text-muted transition hover:border-line-strong"
         >
           <Search className="size-4" />
           <span className="flex-1 text-left">搜索或快速操作</span>
@@ -54,12 +54,12 @@ export function Layout() {
               to={n.to}
               end={n.to === '/'}
               className={({ isActive }) =>
-                clsx('relative flex h-11 items-center gap-3 rounded-2xl px-3 text-[14.5px] font-medium transition', isActive ? 'text-fg' : 'text-fg-2 hover:bg-surface-2 hover:text-fg')
+                clsx('relative flex h-11 items-center gap-3 rounded-xl px-3 text-[14.5px] font-medium transition', isActive ? 'text-fg' : 'text-fg-2 hover:bg-surface-2 hover:text-fg')
               }
             >
               {({ isActive }) => (
                 <>
-                  {isActive && <motion.span layoutId="side-nav" className="absolute inset-0 rounded-2xl bg-surface shadow-card ring-1 ring-line" transition={{ type: 'spring', stiffness: 500, damping: 40 }} />}
+                  {isActive && <motion.span layoutId="side-nav" className="absolute inset-0 rounded-xl bg-surface shadow-card ring-1 ring-line" transition={{ type: 'spring', stiffness: 500, damping: 40 }} />}
                   <n.icon className={clsx('relative size-[19px]', isActive && 'text-accent')} strokeWidth={isActive ? 2.4 : 2} />
                   <span className="relative">{n.label}</span>
                 </>
@@ -68,16 +68,16 @@ export function Layout() {
           ))}
         </nav>
         <div className="mt-auto space-y-2">
-          <button onClick={() => openQuick()} className="group relative flex w-full items-center gap-3 overflow-hidden rounded-2xl border border-line bg-surface p-3 text-left transition hover:border-accent">
-            <span className="ai-orb flex size-9 shrink-0 items-center justify-center rounded-xl">
-              <Sparkles className="size-[18px] text-white" />
+          <button onClick={() => openQuick()} className="group relative flex w-full items-center gap-3 overflow-hidden rounded-xl border border-line bg-surface p-3 text-left transition hover:border-line-strong">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-fg-2">
+              <PenLine className="size-[17px]" />
             </span>
             <span className="min-w-0">
-              <span className="block text-[13.5px] font-semibold">AI 一句话记账</span>
+              <span className="block text-[13.5px] font-semibold">一句话记账</span>
               <span className="block truncate text-[11.5px] text-muted">文字 / 截图 / 小票</span>
             </span>
           </button>
-          <button onClick={() => openForm()} className="flex h-11 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-accent text-[14.5px] font-semibold text-white shadow-[0_10px_28px_-10px_var(--accent)] transition hover:brightness-110 active:scale-[0.98]">
+          <button onClick={() => openForm()} className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-accent text-accent-fg text-[14.5px] font-semibold transition hover:opacity-90 active:scale-[0.98]">
             <Plus className="size-5" strokeWidth={2.5} /> 记一笔 <span className="text-[11px] font-normal opacity-75">N</span>
           </button>
           <button onClick={() => set({ hideAmounts: !hide })} className="flex w-full items-center justify-center gap-1.5 py-1 text-[12px] text-muted hover:text-fg-2">
@@ -93,12 +93,12 @@ export function Layout() {
       {/* Mobile bottom nav */}
       {!isChat && (
         <nav className="fixed inset-x-0 bottom-0 z-30 md:hidden">
-          <div className="mx-3 mb-[max(env(safe-area-inset-bottom),10px)] flex items-center justify-around rounded-[26px] border border-line px-1.5 py-1.5 shadow-pop glass">
+          <div className="mx-3 mb-[max(env(safe-area-inset-bottom),10px)] flex items-center justify-around rounded-2xl border border-line px-1.5 py-1.5 shadow-pop glass">
             {NAV.slice(0, 2).map((n) => (
               <MobileTab key={n.to} {...n} />
             ))}
             <div className="flex items-center gap-1.5">
-              <button onClick={() => openForm()} aria-label="记一笔" className="flex size-[52px] items-center justify-center rounded-[20px] bg-gradient-accent text-white shadow-[0_10px_24px_-8px_var(--accent)] active:scale-95">
+              <button onClick={() => openForm()} aria-label="记一笔" className="flex size-[52px] items-center justify-center rounded-xl bg-accent text-accent-fg active:scale-95">
                 <Plus className="size-6" strokeWidth={2.6} />
               </button>
             </div>
@@ -117,7 +117,7 @@ function MobileTab({ to, label, icon: Icon }: { to: string; label: string; icon:
     <NavLink to={to} end={to === '/'} className="relative flex h-[52px] w-[60px] flex-col items-center justify-center gap-0.5">
       {({ isActive }) => (
         <>
-          {isActive && <motion.span layoutId="mob-nav" className="absolute inset-0 rounded-[20px] bg-accent-soft" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
+          {isActive && <motion.span layoutId="mob-nav" className="absolute inset-0 rounded-xl bg-accent-soft" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
           <Icon className={clsx('relative size-[21px]', isActive ? 'text-accent' : 'text-muted')} strokeWidth={isActive ? 2.4 : 2} />
           <span className={clsx('relative text-[10.5px] font-medium', isActive ? 'text-accent' : 'text-muted')}>{label === 'AI 助手' ? 'AI' : label}</span>
         </>

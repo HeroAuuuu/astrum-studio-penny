@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { FileText, RefreshCw, Sparkles, Square, Copy } from 'lucide-react'
+import { FileText, RefreshCw, Square, Copy } from 'lucide-react'
 import { Page, PageHeader } from '../components/Layout'
 import { MonthSwitcher } from '../components/MonthSwitcher'
 import { Button, Card, CardTitle, CategoryIcon, Empty, Segmented } from '../components/ui'
@@ -89,7 +89,7 @@ export default function Stats() {
                 const c = cmap.get(r.id)
                 const share = rankTotal ? r.amount / rankTotal : 0
                 return (
-                  <button key={r.id} onClick={() => nav(`/bills?cat=${r.id}&p=${key}`)} className="flex w-full items-center gap-3 rounded-2xl p-2 text-left transition hover:bg-surface-2">
+                  <button key={r.id} onClick={() => nav(`/bills?cat=${r.id}&p=${key}`)} className="flex w-full items-center gap-3 rounded-xl p-2 text-left transition hover:bg-surface-2">
                     <span className="w-4 text-center text-[12px] font-semibold text-muted">{i + 1}</span>
                     <CategoryIcon icon={c?.icon} color={c?.color} size="sm" />
                     <div className="min-w-0 flex-1">
@@ -121,7 +121,7 @@ export default function Stats() {
 
         <Card className="p-5 lg:col-span-12">
           <CardTitle>近 6 个月趋势</CardTitle>
-          {trend ? <TrendBars data={trend} /> : <div className="shimmer h-[220px] rounded-2xl" />}
+          {trend ? <TrendBars data={trend} /> : <div className="shimmer h-[220px] rounded-xl" />}
         </Card>
 
         <div id="report" className="lg:col-span-12">
@@ -179,12 +179,11 @@ function ReportCard({ periodKey, hasData }: { periodKey: string; hasData: boolea
 
   return (
     <Card className="relative overflow-hidden p-5 md:p-6">
-      <div className="pointer-events-none absolute -right-24 -top-24 size-72 rounded-full bg-accent-soft blur-3xl" />
       <div className="relative">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <span className="ai-orb flex size-10 items-center justify-center rounded-2xl">
-              <FileText className="size-5 text-white" />
+            <span className="flex size-10 items-center justify-center rounded-lg bg-surface-2 text-fg-2">
+              <FileText className="size-5" />
             </span>
             <div>
               <div className="text-[16px] font-semibold">AI 月度报告</div>
@@ -203,7 +202,7 @@ function ReportCard({ periodKey, hasData }: { periodKey: string; hasData: boolea
               </Button>
             ) : ready ? (
               <Button variant="primary" size="sm" onClick={gen} disabled={!hasData}>
-                {saved ? <RefreshCw className="size-4" /> : <Sparkles className="size-4" />}
+                {saved ? <RefreshCw className="size-4" /> : <FileText className="size-4" />}
                 {saved ? '重新生成' : '生成报告'}
               </Button>
             ) : (
@@ -214,7 +213,7 @@ function ReportCard({ periodKey, hasData }: { periodKey: string; hasData: boolea
           </div>
         </div>
         {content ? (
-          <div className={clsx('md rounded-2xl border border-line bg-surface p-4 md:p-5', running && 'caret')}>
+          <div className={clsx('md rounded-xl border border-line bg-surface p-4 md:p-5', running && 'caret')}>
             <ReactMarkdown remarkPlugins={[remarkGfm]}>{content}</ReactMarkdown>
           </div>
         ) : running ? (
@@ -224,7 +223,7 @@ function ReportCard({ periodKey, hasData }: { periodKey: string; hasData: boolea
             ))}
           </div>
         ) : (
-          <Empty icon={<Sparkles className="size-7" />} title={hasData ? '一键生成你的专属月报' : '本期还没有数据'} desc="AI 会结合你的真实账目，找出花钱漏洞并给出学生向的省钱计划" />
+          <Empty icon={<FileText className="size-7" />} title={hasData ? '一键生成你的专属月报' : '本期还没有数据'} desc="AI 会结合你的真实账目，找出花钱漏洞并给出学生向的省钱计划" />
         )}
       </div>
     </Card>

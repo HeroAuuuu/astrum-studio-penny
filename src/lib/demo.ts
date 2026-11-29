@@ -51,8 +51,8 @@ export async function loadDemo() {
     if (b < 0) await db.accounts.update(id, { initial: Math.round(-b + 80 + Math.random() * 400) })
   }
   await db.goals.bulkPut([
-    { id: 'demo-g1', name: '寒假旅行', target: 3000, saved: 860, icon: 'Plane', color: '#0ea5e9', deadline: dayjs().add(2, 'month').format('YYYY-MM-DD'), createdAt: now },
-    { id: 'demo-g2', name: '换个新键盘', target: 499, saved: 320, icon: 'Laptop', color: '#8b5cf6', createdAt: now },
+    { id: 'demo-g1', name: '寒假旅行', target: 3000, saved: 860, icon: 'Plane', color: '#3d72b8', deadline: dayjs().add(2, 'month').format('YYYY-MM-DD'), createdAt: now },
+    { id: 'demo-g2', name: '换个新键盘', target: 499, saved: 320, icon: 'Laptop', color: '#6b5fb8', createdAt: now },
   ])
   await db.recurring.bulkPut([
     { id: 'demo-r1', name: 'B站大会员', type: 'expense', amount: 25, categoryId: 'sub', accountId: 'alipay', freq: 'monthly', nextDate: dayjs().date(15).add(dayjs().date() >= 15 ? 1 : 0, 'month').format('YYYY-MM-DD'), active: true },

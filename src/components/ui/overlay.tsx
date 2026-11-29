@@ -64,7 +64,7 @@ export function Sheet({
             aria-modal
             className={clsx(
               'relative flex max-h-[92dvh] w-full flex-col overflow-hidden border border-line bg-surface shadow-pop',
-              mobile ? 'rounded-t-[28px]' : 'rounded-[28px]',
+              mobile ? 'rounded-t-2xl' : 'rounded-2xl',
               !mobile && (wide ? 'max-w-2xl' : 'max-w-md'),
               className,
             )}
@@ -136,7 +136,7 @@ export function Toaster() {
               initial={{ opacity: 0, y: -16, scale: 0.95 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -10, scale: 0.95 }}
-              className="glass pointer-events-auto flex max-w-sm items-center gap-2.5 rounded-2xl border border-line py-2.5 pl-3.5 pr-2.5 text-sm shadow-pop"
+              className="glass pointer-events-auto flex max-w-sm items-center gap-2.5 rounded-xl border border-line py-2.5 pl-3.5 pr-2.5 text-sm shadow-pop"
             >
               <Icon className={clsx('size-[18px] shrink-0', t.tone === 'success' ? 'text-income' : t.tone === 'error' ? 'text-expense' : 'text-accent')} />
               <span className="min-w-0 flex-1 leading-snug">{t.text}</span>
@@ -183,7 +183,7 @@ export function ConfirmHost() {
   }
   return (
     <Sheet open={!!req} onClose={() => close(false)} title={req?.title}>
-      {req?.detail && <div className="whitespace-pre-wrap rounded-2xl bg-surface-2 p-3.5 text-[13px] leading-relaxed text-fg-2">{req.detail}</div>}
+      {req?.detail && <div className="whitespace-pre-wrap rounded-xl bg-surface-2 p-3.5 text-[13px] leading-relaxed text-fg-2">{req.detail}</div>}
       <div className="mt-5 flex gap-2.5">
         <Button className="flex-1" onClick={() => close(false)}>
           取消

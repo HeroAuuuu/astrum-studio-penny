@@ -1,7 +1,7 @@
 import clsx from 'clsx'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
-import { ImagePlus, Sparkles, Trash2, X, Check, Wand2, Zap } from 'lucide-react'
+import { ImagePlus, PenLine, Trash2, X, Check, Cpu, Zap, ArrowRight } from 'lucide-react'
 import { Sheet, toast } from './ui/overlay'
 import { Button, CategoryIcon } from './ui'
 import { useUI } from '../store/ui'
@@ -97,15 +97,13 @@ export function QuickAI() {
       wide
       title={
         <span className="flex items-center gap-2">
-          <span className="ai-orb flex size-7 items-center justify-center rounded-full">
-            <Sparkles className="size-4 text-white" />
-          </span>
-          AI 记账
+          <PenLine className="size-[18px] text-muted" />
+          快速记账
         </span>
       }
     >
       <div
-        className="relative rounded-3xl border border-line bg-surface-2 p-1.5 transition focus-within:border-accent focus-within:ring-4 focus-within:ring-accent-soft"
+        className="relative rounded-2xl border border-line bg-surface-2 p-1.5 transition focus-within:border-accent focus-within:ring-4 focus-within:ring-accent-soft"
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault()
@@ -157,19 +155,19 @@ export function QuickAI() {
                 className={clsx('flex h-8 items-center gap-1 rounded-xl px-2.5 text-[12px] font-medium transition', mode === 'ai' ? 'bg-accent-soft text-accent' : 'bg-surface-3 text-fg-2')}
                 title="本地模式无需联网，规则解析"
               >
-                {mode === 'ai' ? <Wand2 className="size-3.5" /> : <Zap className="size-3.5" />}
+                {mode === 'ai' ? <Cpu className="size-3.5" /> : <Zap className="size-3.5" />}
                 {mode === 'ai' ? 'AI 解析' : '本地极速'}
               </button>
             )}
           </div>
           <Button variant="primary" size="sm" loading={loading} onClick={() => run()} disabled={!text.trim() && !images.length}>
-            {!loading && <Sparkles className="size-4" />} 识别
+            识别 {!loading && <ArrowRight className="size-4" />}
           </Button>
         </div>
       </div>
 
       {!ready && (
-        <div className="mt-3 rounded-2xl bg-accent-soft px-3.5 py-2.5 text-[12.5px] text-accent">
+        <div className="mt-3 rounded-xl bg-accent-soft px-3.5 py-2.5 text-[12.5px] text-accent">
           未配置 AI，正在使用本地规则解析。去「设置 → AI 模型」填入 Key 可解锁截图识别与更聪明的理解。
         </div>
       )}
@@ -177,7 +175,7 @@ export function QuickAI() {
       {loading && (
         <div className="mt-4 space-y-2">
           {[0, 1, 2].map((i) => (
-            <div key={i} className="shimmer h-[60px] rounded-2xl" style={{ animationDelay: `${i * 0.15}s` }} />
+            <div key={i} className="shimmer h-[60px] rounded-xl" style={{ animationDelay: `${i * 0.15}s` }} />
           ))}
           <div className="pt-1 text-center text-[12px] text-muted">{images.length ? '正在看图，识别每一笔交易…' : '正在理解你的描述…'}</div>
         </div>
@@ -192,7 +190,7 @@ export function QuickAI() {
                 setText(e)
                 run(e, [])
               }}
-              className="rounded-full border border-line bg-surface px-3 py-1.5 text-[12.5px] text-fg-2 transition hover:border-accent hover:text-accent"
+              className="rounded-full border border-line bg-surface px-3 py-1.5 text-[12.5px] text-fg-2 transition hover:border-line-strong hover:text-fg"
             >
               {e}
             </button>
@@ -218,7 +216,7 @@ export function QuickAI() {
                     initial={{ opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0, transition: { delay: i * 0.05 } }}
                     exit={{ opacity: 0, x: -20 }}
-                    className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-2.5"
+                    className="flex items-center gap-3 rounded-xl border border-line bg-surface p-2.5"
                   >
                     <label className="relative cursor-pointer">
                       <CategoryIcon icon={c?.icon ?? 'ArrowRightLeft'} color={c?.color} />

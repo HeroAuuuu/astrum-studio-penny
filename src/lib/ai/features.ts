@@ -123,7 +123,7 @@ async function periodDigest(key: string) {
 export async function aiMonthlyReport(key: string, onDelta: (d: string) => void, signal?: AbortSignal) {
   const digest = await periodDigest(key)
   const text = await runAI({
-    system: `${personaPrompt()}\n\n请根据用户的账期数据写一份「月度财务报告」。使用 Markdown，结构如下：\n## 📊 本月速览\n（3-4 句话总结：花了多少、和上月比、预算执行、结余）\n## 🔍 消费结构\n（用表格列出前几大分类：金额/占比/环比，并点评）\n## 💡 发现\n（3-5 条具体洞察，比如高频小额消费的"拿铁因子"、周末效应、某分类暴涨、冲动消费迹象；要引用真实数字）\n## 🎯 下月行动计划\n（3-5 条针对学生、具体可执行的省钱建议，量化能省多少钱）\n## 🧾 建议预算\n（给出下月总预算和主要分类预算的建议表格）\n## ✨ 一句话\n（一句鼓励或扎心的总结）\n\n不要编造数据中没有的信息。数据为空时，友好地提示用户先记几笔账。`,
+    system: `${personaPrompt()}\n\n请根据用户的账期数据写一份「月度财务报告」。使用 Markdown，结构如下：\n## 本月速览\n（3-4 句话总结：花了多少、和上月比、预算执行、结余）\n## 消费结构\n（用表格列出前几大分类：金额/占比/环比，并点评）\n## 发现\n（3-5 条具体洞察，比如高频小额消费的"拿铁因子"、周末效应、某分类暴涨、冲动消费迹象；要引用真实数字）\n## 下月行动计划\n（3-5 条针对学生、具体可执行的省钱建议，量化能省多少钱）\n## 建议预算\n（给出下月总预算和主要分类预算的建议表格）\n## 总结\n（一句话总结）\n\n不要使用任何 emoji。不要编造数据中没有的信息。数据为空时，友好地提示用户先记几笔账。`,
     history: [{ role: 'user', text: '这是我的账期数据：\n```json\n' + JSON.stringify(digest, null, 1) + '\n```' }],
     onEvent: (e) => e.type === 'text' && onDelta(e.delta),
     signal,
@@ -133,7 +133,6 @@ export async function aiMonthlyReport(key: string, onDelta: (d: string) => void,
 }
 
 export interface Insight {
-  emoji: string
   title: string
   text: string
   tone: 'good' | 'warn' | 'info'
@@ -145,7 +144,7 @@ export async function aiInsights(key: string, force = false): Promise<Insight[]>
   const cached = await getMeta<{ sig: string; items: Insight[] } | null>('insights', null)
   if (!force && cached?.sig === sig) return cached.items
   const reply = await runAI({
-    system: `${personaPrompt()}\n根据数据给出 3 条最有价值的简短洞察（每条 text 不超过 40 字，要引用具体数字，至少一条是可执行建议）。只输出 JSON：{"items":[{"emoji":"🍜","title":"不超过8字","text":"...","tone":"good|warn|info"}]}`,
+    system: `${personaPrompt()}\n根据数据给出 3 条最有价值的简短洞察（每条 text 不超过 40 字，要引用具体数字，至少一条是可执行建议）。只输出 JSON：{"items":[{"title":"不超过8字","text":"...","tone":"good|warn|info"}]}。不要使用 emoji`,
     history: [{ role: 'user', text: JSON.stringify(digest) }],
     json: true,
   })

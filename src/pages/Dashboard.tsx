@@ -2,7 +2,7 @@ import clsx from 'clsx'
 import { motion } from 'motion/react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowRight, Camera, ChevronRight, Eye, EyeOff, FileSpreadsheet, RefreshCw, Settings, Sparkles, Wand2, Coffee, TrendingDown, TrendingUp, CalendarClock, Flame } from 'lucide-react'
+import { ArrowRight, Camera, ChevronRight, Eye, EyeOff, FileSpreadsheet, RefreshCw, Settings, PenLine, Lightbulb, Wand2, Coffee, TrendingDown, TrendingUp, CalendarClock, Flame } from 'lucide-react'
 import { Page, PageHeader } from '../components/Layout'
 import { MonthSwitcher } from '../components/MonthSwitcher'
 import { AnimatedNumber, Badge, Button, Card, CardTitle, Empty, Progress } from '../components/ui'
@@ -63,7 +63,7 @@ export default function Dashboard() {
         title={
           <span>
             {greet()}
-            {nickname ? `，${nickname}` : ''} <span className="max-sm:hidden"><span className="inline-block origin-[70%_70%] animate-[wave_2s_ease-in-out_1]">👋</span></span>
+            {nickname ? `，${nickname}` : ''}
           </span>
         }
         sub={`${dayjs().format('M月D日 ddd')}${prog.isCurrent ? ` · 本期还剩 ${prog.remaining} 天` : ''}`}
@@ -82,9 +82,7 @@ export default function Dashboard() {
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 [&>*]:min-w-0">
           {/* Hero */}
-          <div className="relative overflow-hidden rounded-[28px] p-5 text-white shadow-pop md:p-6 lg:col-span-8" style={{ background: 'linear-gradient(135deg, var(--accent), var(--accent-2))' }}>
-            <div className="pointer-events-none absolute -right-16 -top-20 size-64 rounded-full bg-white/15 blur-2xl" />
-            <div className="pointer-events-none absolute -bottom-24 left-10 size-56 rounded-full bg-black/10 blur-2xl" />
+          <div className="relative overflow-hidden rounded-2xl bg-hero p-5 text-hero-fg md:p-6 lg:col-span-8">
             <div className="relative">
               <div className="flex items-center justify-between">
                 <button onClick={() => set({ hideAmounts: !hide })} className="flex items-center gap-1.5 text-[13px] font-medium text-white/80" aria-label="隐藏金额">
@@ -125,7 +123,7 @@ export default function Dashboard() {
               )}
 
               {prog.isCurrent && budget > 0 && (
-                <div className="mt-4 flex items-center gap-3 rounded-2xl bg-white/15 p-3 backdrop-blur-sm" style={{ background: 'rgb(255 255 255 / .14)' }}>
+                <div className="mt-4 flex items-center gap-3 rounded-xl bg-white/15 p-3 backdrop-blur-sm" style={{ background: 'rgb(255 255 255 / .14)' }}>
                   <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white/20" style={{ background: 'rgb(255 255 255 / .2)' }}>
                     <Coffee className="size-5" />
                   </span>
@@ -258,11 +256,8 @@ function AIQuickCard({ onText, onOpen }: { onText: (t: string) => void; onOpen: 
   const [v, setV] = useState('')
   return (
     <Card className="relative overflow-hidden p-4">
-      <div className="pointer-events-none absolute -right-10 -top-10 size-32 rounded-full bg-accent-soft blur-2xl" />
       <div className="relative mb-2.5 flex items-center gap-2 text-[13.5px] font-semibold">
-        <span className="ai-orb flex size-6 items-center justify-center rounded-full">
-          <Sparkles className="size-3.5 text-white" />
-        </span>
+        <PenLine className="size-4 text-muted" />
         一句话记账
       </div>
       <form
@@ -279,7 +274,7 @@ function AIQuickCard({ onText, onOpen }: { onText: (t: string) => void; onOpen: 
           value={v}
           onChange={(e) => setV(e.target.value)}
           placeholder="午饭 15 奶茶 12 打车 20"
-          className="h-11 min-w-0 flex-1 rounded-2xl border border-line bg-surface-2 px-3.5 text-[14px] outline-none transition placeholder:text-muted focus:border-accent focus:ring-4 focus:ring-accent-soft"
+          className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-surface-2 px-3.5 text-[14px] outline-none transition placeholder:text-muted focus:border-accent focus:ring-4 focus:ring-accent-soft"
         />
         <Button type="button" size="icon" variant="secondary" onClick={onOpen} aria-label="截图识别" className="shrink-0">
           <Camera className="size-[18px]" />
@@ -327,7 +322,7 @@ function InsightsCard({ periodKey, hasData }: { periodKey: string; hasData: bool
         }
       >
         <span className="flex items-center gap-1.5">
-          <Sparkles className="size-4 text-accent" /> AI 洞察
+          <Lightbulb className="size-4 text-muted" /> AI 洞察
         </span>
       </CardTitle>
       {!ready ? (
@@ -352,12 +347,9 @@ function InsightsCard({ periodKey, hasData }: { periodKey: string; hasData: bool
               key={i}
               initial={{ opacity: 0, x: 8 }}
               animate={{ opacity: 1, x: 0, transition: { delay: i * 0.08 } }}
-              className={clsx(
-                'flex gap-2.5 rounded-2xl p-2.5',
-                it.tone === 'warn' ? 'bg-expense-soft' : it.tone === 'good' ? 'bg-income-soft' : 'bg-surface-2',
-              )}
+              className="flex gap-3 rounded-xl bg-surface-2 p-3"
             >
-              <span className="text-[18px] leading-none">{it.emoji}</span>
+              <span className={clsx('mt-1 w-[3px] shrink-0 self-stretch rounded-full', it.tone === 'warn' ? 'bg-expense' : it.tone === 'good' ? 'bg-income' : 'bg-line-strong')} />
               <div className="min-w-0">
                 <div className="text-[13px] font-semibold">{it.title}</div>
                 <div className="text-[12.5px] leading-snug text-fg-2">{it.text}</div>
@@ -380,16 +372,15 @@ function Welcome() {
   const nav = useNavigate()
   const [loading, setLoading] = useState(false)
   const items = [
-    { icon: Sparkles, title: 'AI 一句话记账', desc: '“早饭6 午饭14 奶茶16” 一次记三笔', onClick: () => openQuick() },
+    { icon: PenLine, title: '一句话记账', desc: '“早饭6 午饭14 奶茶16” 一次记三笔', onClick: () => openQuick() },
     { icon: Camera, title: '截图识别', desc: '微信/支付宝账单截图直接识别', onClick: () => openQuick() },
     { icon: FileSpreadsheet, title: '导入账单', desc: '导入微信、支付宝导出的 CSV 账单', onClick: () => nav('/settings#data') },
   ]
   return (
     <div className="mx-auto max-w-2xl">
-      <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="relative overflow-hidden rounded-[32px] p-7 text-white shadow-pop md:p-9" style={{ background: 'linear-gradient(135deg, var(--accent), var(--accent-2))' }}>
-        <div className="pointer-events-none absolute -right-20 -top-20 size-72 rounded-full bg-white/15 blur-3xl" />
+      <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="relative overflow-hidden rounded-2xl bg-hero p-7 text-hero-fg md:p-9">
         <div className="relative">
-          <div className="text-[13px] font-medium text-white/80">欢迎来到 Penny 👋</div>
+          <div className="text-[13px] font-medium text-white/60">Penny 记账</div>
           <h2 className="mt-2 text-[28px] font-bold leading-tight md:text-[34px]">
             把每一分生活费
             <br />
@@ -397,7 +388,7 @@ function Welcome() {
           </h2>
           <p className="mt-3 max-w-md text-[14px] leading-relaxed text-white/85">数据和 API Key 只保存在你的浏览器里，不上传任何服务器。接入你自己的 AI，让记账像聊天一样简单。</p>
           <div className="mt-6 flex flex-wrap gap-2.5">
-            <button onClick={() => openForm()} className="h-11 rounded-2xl bg-white px-5 text-[14.5px] font-semibold text-[var(--accent)] shadow-lg transition active:scale-95">
+            <button onClick={() => openForm()} className="h-11 rounded-xl bg-white px-5 text-[14.5px] font-semibold text-neutral-900 transition active:scale-95">
               记第一笔
             </button>
             <button
@@ -407,7 +398,7 @@ function Welcome() {
                 setLoading(false)
                 toast.success(`已加载 ${n} 条示例数据，可在设置中清除`)
               }}
-              className="h-11 rounded-2xl bg-white/20 px-5 text-[14.5px] font-semibold text-white backdrop-blur transition active:scale-95"
+              className="h-11 rounded-xl bg-white/20 px-5 text-[14.5px] font-semibold text-white backdrop-blur transition active:scale-95"
               style={{ background: 'rgb(255 255 255 / .2)' }}
             >
               {loading ? '生成中…' : '先看看示例数据'}
@@ -422,10 +413,10 @@ function Welcome() {
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0, transition: { delay: 0.1 + i * 0.06 } }}
             onClick={it.onClick}
-            className="card p-4 text-left transition hover:-translate-y-0.5 hover:border-accent"
+            className="card p-4 text-left transition hover:border-line-strong"
           >
-            <span className="flex size-10 items-center justify-center rounded-xl bg-accent-soft text-accent">
-              <it.icon className="size-5" />
+            <span className="flex size-9 items-center justify-center rounded-lg bg-surface-2 text-fg-2">
+              <it.icon className="size-[18px]" />
             </span>
             <div className="mt-3 text-[14px] font-semibold">{it.title}</div>
             <div className="mt-0.5 text-[12.5px] leading-snug text-muted">{it.desc}</div>

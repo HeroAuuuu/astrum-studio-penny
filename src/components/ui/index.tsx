@@ -24,14 +24,14 @@ export const Button = forwardRef<HTMLButtonElement, BtnProps>(function Button(
       className={clsx(
         'focus-ring relative inline-flex select-none items-center justify-center gap-2 whitespace-nowrap font-medium transition-all duration-200 active:scale-[0.97] disabled:opacity-50 disabled:active:scale-100',
         size === 'sm' && 'h-8 rounded-xl px-3 text-[13px]',
-        size === 'md' && 'h-10 rounded-2xl px-4 text-sm',
-        size === 'lg' && 'h-12 rounded-2xl px-6 text-[15px]',
-        size === 'icon' && 'size-10 rounded-2xl',
-        variant === 'primary' && 'bg-gradient-accent text-white shadow-[0_8px_24px_-8px_var(--accent)] hover:brightness-110',
+        size === 'md' && 'h-10 rounded-xl px-4 text-sm',
+        size === 'lg' && 'h-12 rounded-xl px-6 text-[15px]',
+        size === 'icon' && 'size-10 rounded-xl',
+        variant === 'primary' && 'bg-accent text-accent-fg hover:opacity-90',
         variant === 'secondary' && 'border border-line bg-surface text-fg hover:bg-surface-2',
         variant === 'ghost' && 'text-fg-2 hover:bg-surface-2 hover:text-fg',
-        variant === 'soft' && 'bg-accent-soft text-accent hover:brightness-110',
-        variant === 'danger' && 'bg-expense text-white hover:brightness-110',
+        variant === 'soft' && 'bg-accent-soft text-accent hover:opacity-90',
+        variant === 'danger' && 'bg-expense text-white hover:opacity-90',
         className,
       )}
       {...rest}
@@ -73,7 +73,7 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
     <input
       ref={ref}
       className={clsx(
-        'h-11 w-full rounded-2xl border border-line bg-surface-2 px-3.5 text-[15px] outline-none transition placeholder:text-muted focus:border-accent focus:bg-surface focus:ring-4 focus:ring-accent-soft',
+        'h-11 w-full rounded-xl border border-line bg-surface-2 px-3.5 text-[15px] outline-none transition placeholder:text-muted focus:border-accent focus:bg-surface focus:ring-4 focus:ring-accent-soft',
         className,
       )}
       {...rest}
@@ -86,7 +86,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
     <textarea
       ref={ref}
       className={clsx(
-        'w-full resize-none rounded-2xl border border-line bg-surface-2 px-3.5 py-3 text-[15px] outline-none transition placeholder:text-muted focus:border-accent focus:bg-surface focus:ring-4 focus:ring-accent-soft',
+        'w-full resize-none rounded-xl border border-line bg-surface-2 px-3.5 py-3 text-[15px] outline-none transition placeholder:text-muted focus:border-accent focus:bg-surface focus:ring-4 focus:ring-accent-soft',
         className,
       )}
       {...rest}
@@ -112,7 +112,7 @@ export function Select({ value, onChange, options, className }: { value: string;
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-11 w-full appearance-none rounded-2xl border border-line bg-surface-2 pl-3.5 pr-9 text-[15px] outline-none transition focus:border-accent focus:ring-4 focus:ring-accent-soft"
+        className="h-11 w-full appearance-none rounded-xl border border-line bg-surface-2 pl-3.5 pr-9 text-[15px] outline-none transition focus:border-accent focus:ring-4 focus:ring-accent-soft"
       >
         {options.map((o) => (
           <option key={o.value} value={o.value}>
@@ -162,7 +162,7 @@ export function Segmented<T extends string>({
   layoutId: string
 }) {
   return (
-    <div className={clsx('inline-flex rounded-2xl bg-surface-2 p-1', className)}>
+    <div className={clsx('inline-flex rounded-xl bg-surface-2 p-1', className)}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -190,14 +190,14 @@ export function CategoryIcon({ icon, color, size = 'md', className }: { icon?: s
     <span
       className={clsx(
         'inline-flex shrink-0 items-center justify-center',
-        size === 'sm' && 'size-8 rounded-[10px]',
-        size === 'md' && 'size-10 rounded-[13px]',
-        size === 'lg' && 'size-12 rounded-[16px]',
+        size === 'sm' && 'size-8 rounded-[9px]',
+        size === 'md' && 'size-10 rounded-[11px]',
+        size === 'lg' && 'size-12 rounded-[13px]',
         className,
       )}
-      style={{ background: `color-mix(in oklab, ${color ?? '#94a3b8'} 16%, transparent)`, color: color ?? '#94a3b8' }}
+      style={{ background: `color-mix(in oklab, ${color ?? '#a8a29e'} 13%, transparent)`, color: color ?? '#a8a29e' }}
     >
-      <Icon className={size === 'sm' ? 'size-4' : size === 'md' ? 'size-[19px]' : 'size-[22px]'} strokeWidth={2.1} />
+      <Icon className={size === 'sm' ? 'size-4' : size === 'md' ? 'size-[18px]' : 'size-[21px]'} strokeWidth={1.9} />
     </span>
   )
 }
@@ -218,7 +218,7 @@ export function AnimatedNumber({ value, className, sign, decimals }: { value: nu
 export function Empty({ icon, title, desc, action }: { icon: ReactNode; title: string; desc?: string; action?: ReactNode }) {
   return (
     <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
-      <div className="mb-4 flex size-16 items-center justify-center rounded-3xl bg-accent-soft text-accent">{icon}</div>
+      <div className="mb-4 flex size-12 items-center justify-center rounded-xl bg-surface-2 text-muted [&_svg]:size-6">{icon}</div>
       <div className="text-[15px] font-semibold">{title}</div>
       {desc && <div className="mt-1 max-w-xs text-[13px] leading-relaxed text-muted">{desc}</div>}
       {action && <div className="mt-5">{action}</div>}

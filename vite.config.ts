@@ -15,8 +15,8 @@ export default defineConfig({
         short_name: 'Penny',
         description: '本地优先、AI 驱动的学生记账本',
         lang: 'zh-CN',
-        theme_color: '#0b0b12',
-        background_color: '#0b0b12',
+        theme_color: '#faf9f7',
+        background_color: '#faf9f7',
         display: 'standalone',
         start_url: '/',
         icons: [

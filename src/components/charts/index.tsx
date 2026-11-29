@@ -13,7 +13,7 @@ const axisTick = { fill: 'var(--muted)', fontSize: 11 }
 
 function TipBox({ title, rows }: { title: string; rows: { label: string; value: string; color?: string }[] }) {
   return (
-    <div className="glass min-w-[140px] rounded-2xl border border-line px-3 py-2.5 text-[12px] shadow-pop">
+    <div className="glass min-w-[140px] rounded-xl border border-line px-3 py-2.5 text-[12px] shadow-pop">
       <div className="mb-1.5 font-semibold text-fg">{title}</div>
       {rows.map((r) => (
         <div key={r.label} className="flex items-center justify-between gap-4 py-0.5">
@@ -45,8 +45,8 @@ export function CategoryDonut({
   const slices = useMemo(() => {
     const top = data.slice(0, 6)
     const rest = data.slice(6)
-    const out = top.map((d) => ({ ...d, name: cats.get(d.id)?.name ?? '其他', color: cats.get(d.id)?.color ?? '#94a3b8' }))
-    if (rest.length) out.push({ id: '__rest', amount: round2(rest.reduce((s, r) => s + r.amount, 0)), count: rest.reduce((s, r) => s + r.count, 0), name: `其余 ${rest.length} 类`, color: '#94a3b8' })
+    const out = top.map((d) => ({ ...d, name: cats.get(d.id)?.name ?? '其他', color: cats.get(d.id)?.color ?? '#a8a29e' }))
+    if (rest.length) out.push({ id: '__rest', amount: round2(rest.reduce((s, r) => s + r.amount, 0)), count: rest.reduce((s, r) => s + r.count, 0), name: `其余 ${rest.length} 类`, color: '#a8a29e' })
     return out
   }, [data, cats])
   const cur = active != null ? slices[active] : null
@@ -124,7 +124,7 @@ export function PaceChart({ series, budget, height = 180 }: { series: { date: st
       <AreaChart data={data} margin={{ top: 8, right: 6, left: -14, bottom: 0 }}>
         <defs>
           <linearGradient id="paceFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="var(--accent)" stopOpacity={0.28} />
+            <stop offset="0%" stopColor="var(--accent)" stopOpacity={0.12} />
             <stop offset="100%" stopColor="var(--accent)" stopOpacity={0} />
           </linearGradient>
         </defs>
@@ -181,7 +181,7 @@ export function DailyBars({ series, height = 200, avg }: { series: { date: strin
         {avg ? <ReferenceLine y={avg} stroke="var(--muted)" strokeDasharray="4 4" label={{ value: `日均 ${Math.round(avg)}`, position: 'insideTopRight', fill: 'var(--muted)', fontSize: 11 }} /> : null}
         <Bar dataKey="expense" radius={[4, 4, 0, 0]} maxBarSize={18} animationDuration={700}>
           {series.map((d) => (
-            <Cell key={d.date} fill={d.date === t ? 'var(--accent-2)' : 'var(--accent)'} fillOpacity={d.date > t ? 0.25 : 1} />
+            <Cell key={d.date} fill="var(--accent)" fillOpacity={d.date > t ? 0.2 : d.date === t ? 1 : 0.78} />
           ))}
         </Bar>
       </BarChart>
@@ -269,7 +269,7 @@ export function CalendarHeat({ period, byDay, onPick, selected }: { period: Peri
                 'relative flex aspect-square flex-col items-center justify-center rounded-xl text-[11px] transition hover:ring-2 hover:ring-accent/50',
                 d > t && 'opacity-40',
                 selected === d && 'ring-2 ring-accent',
-                lv >= 3 ? 'text-white' : 'text-fg-2',
+                lv >= 3 ? 'text-accent-fg' : 'text-fg-2',
               )}
               style={{ background: lv ? `color-mix(in oklab, var(--accent) ${mix[lv]}, var(--surface-2))` : 'var(--surface-2)' }}
             >
@@ -298,16 +298,10 @@ export function Ring({ value, size = 132, stroke = 12, children, color }: { valu
   const r = (size - stroke) / 2
   const c = 2 * Math.PI * r
   const v = Math.max(0, Math.min(value, 1))
-  const col = color ?? (value >= 1 ? 'var(--expense)' : value >= 0.85 ? 'var(--warn)' : 'url(#ringGrad)')
+  const col = color ?? (value >= 1 ? 'var(--expense)' : value >= 0.85 ? 'var(--warn)' : 'var(--accent)')
   return (
     <div className="relative shrink-0" style={{ width: size, height: size }}>
       <svg width={size} height={size} className="-rotate-90">
-        <defs>
-          <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="var(--accent)" />
-            <stop offset="100%" stopColor="var(--accent-2)" />
-          </linearGradient>
-        </defs>
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--surface-3)" strokeWidth={stroke} />
         <motion.circle
           cx={size / 2}
