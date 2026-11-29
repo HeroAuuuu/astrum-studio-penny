@@ -3,6 +3,7 @@ import { dayjs, periodOf, currentPeriodKey, round2 } from '../format'
 import { summarize, periodProgress } from '../stats'
 import { addTxs, deleteTxs, updateTx, type TxDraft } from '../tx'
 import { useSettings } from '../../store/settings'
+import { budgetAlerts } from '../alerts'
 import type { ToolDef, ToolExecResult } from './types'
 
 const dateProp = { type: 'string', description: 'YYYY-MM-DD' }
@@ -268,6 +269,7 @@ export async function execTool(callId: string, name: string, a: Args, ctx: ToolC
       }))
       if (drafts.some((d) => !(d.amount > 0))) return { output: { error: '金额必须是正数' }, error: true }
       const txs = await addTxs(drafts, { accountId: def })
+      budgetAlerts(txs)
       ctx.onUndo?.(callId, { kind: 'add', ids: txs.map((t) => t.id) })
       return { output: { added: txs.length, items: txs.map((t) => compact(t, n.cats, n.accs)) } }
     }

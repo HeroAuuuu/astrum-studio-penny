@@ -1,7 +1,10 @@
 import clsx from 'clsx'
-import { motion } from 'motion/react'
-import { ArrowRightLeft, Repeat, MessageSquareText, ScanLine, FileSpreadsheet } from 'lucide-react'
-import type { Transaction } from '../lib/db'
+import { motion, useMotionValue, useTransform } from 'motion/react'
+import { useRef } from 'react'
+import { ArrowRightLeft, Repeat, MessageSquareText, ScanLine, FileSpreadsheet, Trash2 } from 'lucide-react'
+import { db, type Transaction } from '../lib/db'
+import { deleteTxs } from '../lib/tx'
+import { toast } from './ui/overlay'
 import { useAccountMap, useCategoryMap } from '../lib/hooks'
 import { fmt, relDate, round2, weekday } from '../lib/format'
 import { groupByDate } from '../lib/stats'
@@ -16,14 +19,43 @@ export function TxRow({ t, index = 0 }: { t: Transaction; index?: number }) {
   const acc = amap.get(t.accountId)
   const isTransfer = t.type === 'transfer'
   const SrcIcon = t.source === 'ai' ? MessageSquareText : t.source === 'image' ? ScanLine : t.source === 'recurring' ? Repeat : t.source === 'import' ? FileSpreadsheet : null
+  // Swipe left to delete (touch devices only)
+  const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
+  const x = useMotionValue(0)
+  const reveal = useTransform(x, [-120, -24, 0], [1, 0.4, 0])
+  const dragged = useRef(false)
+  async function remove() {
+    const before = await deleteTxs([t.id])
+    navigator.vibrate?.(12)
+    toast.info('已删除', { label: '撤销', run: () => db.transactions.bulkPut(before) })
+  }
   return (
-    <motion.button
-      type="button"
+    <motion.div
       layout="position"
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0, transition: { delay: Math.min(index, 12) * 0.02 } }}
-      onClick={() => openForm({ edit: t })}
-      className="group flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition hover:bg-surface-2"
+      className="relative overflow-hidden rounded-xl"
+    >
+    {touch && (
+      <motion.div style={{ opacity: reveal }} className="absolute inset-0 flex items-center justify-end rounded-xl bg-expense pr-5 text-white" aria-hidden>
+        <Trash2 className="size-5" />
+      </motion.div>
+    )}
+    <motion.button
+      type="button"
+      style={{ x }}
+      drag={touch ? 'x' : false}
+      dragDirectionLock
+      dragConstraints={{ left: 0, right: 0 }}
+      dragElastic={{ left: 0.7, right: 0 }}
+      dragSnapToOrigin
+      onDragStart={() => (dragged.current = true)}
+      onDragEnd={(_, info) => {
+        setTimeout(() => (dragged.current = false), 50)
+        if (info.offset.x < -110) remove()
+      }}
+      onClick={() => !dragged.current && openForm({ edit: t })}
+      className="group relative flex w-full items-center gap-3 rounded-xl bg-surface px-2 py-2 text-left transition-colors hover:bg-surface-2"
     >
       {isTransfer ? (
         <span className="flex size-10 shrink-0 items-center justify-center rounded-[11px] bg-surface-2 text-fg-2">
@@ -61,6 +93,7 @@ export function TxRow({ t, index = 0 }: { t: Transaction; index?: number }) {
         {fmt(t.type === 'income' ? t.amount : isTransfer ? t.amount : -t.amount, { sign: t.type === 'income' })}
       </div>
     </motion.button>
+    </motion.div>
   )
 }
 

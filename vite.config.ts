@@ -33,6 +33,19 @@ export default defineConfig({
     }),
   ],
   build: {
-    chunkSizeWarningLimit: 1200,
+    chunkSizeWarningLimit: 600,
+    rolldownOptions: {
+      output: {
+        // Long-lived vendor chunks: app deploys don't invalidate these caches.
+        codeSplitting: {
+          groups: [
+            { name: 'react', test: /node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/, priority: 30 },
+            { name: 'charts', test: /node_modules[\\/](recharts|d3-[^/\\]+|victory-vendor|@reduxjs|redux|reselect|immer|es-toolkit|decimal\.js-light|eventemitter3|react-redux|use-sync-external-store|tiny-invariant|clsx)[\\/]/, priority: 20 },
+            { name: 'motion', test: /node_modules[\\/](motion|motion-dom|motion-utils|framer-motion)[\\/]/, priority: 20 },
+            { name: 'data', test: /node_modules[\\/](dexie|dexie-react-hooks|dayjs|zustand)[\\/]/, priority: 20 },
+          ],
+        },
+      },
+    },
   },
 })

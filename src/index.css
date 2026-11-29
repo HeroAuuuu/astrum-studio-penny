@@ -240,3 +240,10 @@ input[type='number']::-webkit-outer-spin-button {
   40% { transform: rotate(-4deg); }
   50% { transform: rotate(10deg); }
 }
+
+/* iOS Safari zooms the page when a focused field is < 16px. Keep fields at 16px there. */
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 767px) {
+    input, textarea, select { font-size: 16px !important; }
+  }
+}

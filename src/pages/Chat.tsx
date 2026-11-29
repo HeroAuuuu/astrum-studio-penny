@@ -49,6 +49,7 @@ export default function ChatPage() {
   const fileRef = useRef<HTMLInputElement>(null)
   const taRef = useRef<HTMLTextAreaElement>(null)
   const selfCreated = useRef<string | null>(null)
+  const msgsRef = useRef<ChatMessage[]>([])
   const nav = useNavigate()
   useSettings((s) => s.providers)
   const providerId = useSettings((s) => s.aiProvider)
@@ -79,6 +80,7 @@ export default function ChatPage() {
   }, [loc.state]) // eslint-disable-line react-hooks/exhaustive-deps
   function newChatThen(q: string) {
     setChatId(null)
+    msgsRef.current = []
     setMsgs([])
     setTimeout(() => sendRef.current(q), 0)
   }
@@ -95,16 +97,16 @@ export default function ChatPage() {
     return id
   }
 
-  async function send(text = input) {
+  async function send(text = input, imgs = images) {
     const content = text.trim()
-    if ((!content && !images.length) || running) return
+    if ((!content && !imgs.length) || running) return
     if (!ready) {
       toast.error('先在设置里配置 AI')
       return
     }
-    const userMsg: ChatMessage = { id: uid(), role: 'user', content, images: images.length ? images : undefined, createdAt: Date.now() }
+    const userMsg: ChatMessage = { id: uid(), role: 'user', content, images: imgs.length ? imgs : undefined, createdAt: Date.now() }
     const asst: ChatMessage = { id: uid(), role: 'assistant', content: '', tools: [], createdAt: Date.now() }
-    const base = [...msgs, userMsg]
+    const base = [...msgsRef.current, userMsg]
     let cur = { ...asst }
     setMsgs([...base, cur])
     setInput('')
@@ -177,6 +179,17 @@ export default function ChatPage() {
     }
   }
 
+  /** Drop the failed answer and the question that led to it, then ask again. */
+  function retry() {
+    const lastUser = [...msgs].reverse().find((m) => m.role === 'user')
+    if (!lastUser) return
+    const cut = msgs.lastIndexOf(lastUser)
+    msgsRef.current = msgs.slice(0, cut)
+    setMsgs(msgsRef.current)
+    setTimeout(() => sendRef.current(lastUser.content, lastUser.images ?? []), 0)
+  }
+
+  msgsRef.current = msgs
   const sendRef = useRef(send)
   sendRef.current = send
 
@@ -194,6 +207,7 @@ export default function ChatPage() {
   function newChat() {
     abort.current?.abort()
     setChatId(null)
+    msgsRef.current = []
     setMsgs([])
     setInput('')
     setTimeout(() => taRef.current?.focus(), 50)
@@ -255,7 +269,7 @@ export default function ChatPage() {
           ) : (
             <div className="space-y-5">
               {msgs.map((m, i) => (
-                <Message key={m.id} m={m} streaming={running && i === msgs.length - 1} onUndo={(t) => undo(m.id, t)} />
+                <Message key={m.id} m={m} streaming={running && i === msgs.length - 1} onUndo={(t) => undo(m.id, t)} onRetry={!running && i === msgs.length - 1 && m.error ? retry : undefined} />
               ))}
               <AnimatePresence>
                 {pending && (
@@ -383,7 +397,7 @@ function Welcome({ ready, onPick, onSetup }: { ready: boolean; onPick: (t: strin
   )
 }
 
-function Message({ m, streaming, onUndo }: { m: ChatMessage; streaming: boolean; onUndo: (t: ToolCallRecord) => void }) {
+function Message({ m, streaming, onUndo, onRetry }: { m: ChatMessage; streaming: boolean; onUndo: (t: ToolCallRecord) => void; onRetry?: () => void }) {
   const [showThink, setShowThink] = useState(false)
   if (m.role === 'user') {
     return (
@@ -443,7 +457,12 @@ function Message({ m, streaming, onUndo }: { m: ChatMessage; streaming: boolean;
         {m.error && (
           <div className="flex items-start gap-2 rounded-xl border border-expense/30 bg-expense-soft px-3.5 py-2.5 text-[13px] text-expense">
             <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-            <span className="min-w-0 break-words">{m.error}</span>
+            <span className="min-w-0 flex-1 break-words">{m.error}</span>
+            {onRetry && (
+              <button onClick={onRetry} className="shrink-0 rounded-lg px-2 py-0.5 font-medium text-fg hover:bg-surface">
+                重试
+              </button>
+            )}
           </div>
         )}
         {!streaming && m.content && (

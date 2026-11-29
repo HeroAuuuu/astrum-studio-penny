@@ -11,6 +11,7 @@ import { db, type TxType } from '../lib/db'
 import { addTxs, buildHistory, deleteTxs, updateTx } from '../lib/tx'
 import { dayjs, fmt, nowTime, round2, today } from '../lib/format'
 import { guessCategory } from '../lib/stats'
+import { budgetAlerts } from '../lib/alerts'
 
 function evalExpr(expr: string): number {
   const parts = expr.match(/[+-]?[^+-]+/g) ?? []
@@ -90,10 +91,9 @@ export function TransactionForm() {
     })
   }
 
-  // physical keyboard support
-  useEffect(() => {
-    if (!form.open) return
-    const h = (e: KeyboardEvent) => {
+  // physical keyboard support (handler kept in a ref so the listener is bound once per open)
+  const keyRef = useRef<(e: KeyboardEvent) => void>(undefined)
+  keyRef.current = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
         if (e.key === 'Enter' && (e.target as HTMLElement) === noteRef.current) {
@@ -108,10 +108,13 @@ export function TransactionForm() {
         e.preventDefault()
         save(false)
       }
-    }
+  }
+  useEffect(() => {
+    if (!form.open) return
+    const h = (e: KeyboardEvent) => keyRef.current?.(e)
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
-  })
+  }, [form.open])
 
   async function save(again: boolean) {
     if (hasOp) {
@@ -135,7 +138,10 @@ export function TransactionForm() {
         toast.success('已更新')
         closeForm()
       } else {
-        const [t] = await addTxs([{ type, amount, categoryId, accountId, toAccountId, date, time: date === today() ? time ?? nowTime() : time, note: plain, tags }], { accountId })
+        const added = await addTxs([{ type, amount, categoryId, accountId, toAccountId, date, time: date === today() ? time ?? nowTime() : time, note: plain, tags }], { accountId })
+        const t = added[0]
+        navigator.vibrate?.(8)
+        budgetAlerts(added)
         toast.success(`已记一笔 ${fmt(type === 'income' ? amount : -amount, { sign: true })}`, {
           label: '撤销',
           run: () => db.transactions.delete(t.id),

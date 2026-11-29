@@ -35,6 +35,9 @@
 - PWA：可安装到桌面/主屏幕，离线可用
 - `⌘K` 命令面板、`N` 记一笔、`A` AI 记账、`/` AI 助手
 - 隐藏金额、JSON 完整备份/恢复、CSV 导出、示例数据
+- 记账后预算用到 80% / 100% 时即时提醒（总预算与分类预算）
+- 手机端账目左滑删除（可撤销）；长时间未备份时首页提醒
+- AI 对话出错可一键重试
 
 ## 部署到 Cloudflare Pages
 
@@ -47,7 +50,7 @@
    - 环境变量（可选）：`NODE_VERSION = 22`
 4. 部署完成后 → 自定义域 → 添加 `penny.astrumstudio.top`（域名在 Cloudflare 托管时会自动添加 CNAME）
 
-SPA 路由由 Cloudflare Pages 自动处理（没有 404.html 时自动回退到 index.html）；`public/_headers` 配置了安全头与静态资源缓存。
+SPA 路由由 Cloudflare Pages 自动处理（没有 404.html 时自动回退到 index.html）。`public/_headers` 配置了严格的内容安全策略（CSP，禁止内联与第三方脚本，`connect-src` 放开以便直连任意 AI 服务商）、HSTS 与静态资源长缓存。第三方库被拆成独立分包，应用更新时不会让它们的缓存失效。
 
 ## 本地开发
 

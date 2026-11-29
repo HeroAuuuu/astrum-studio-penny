@@ -1,13 +1,17 @@
 import clsx from 'clsx'
 import { motion } from 'motion/react'
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowRight, Camera, ChevronRight, Eye, EyeOff, FileSpreadsheet, RefreshCw, Settings, PenLine, Lightbulb, Wand2, Coffee, TrendingDown, TrendingUp, CalendarClock, Flame } from 'lucide-react'
+import { ArrowRight, Camera, Database, ChevronRight, Eye, EyeOff, FileSpreadsheet, RefreshCw, Settings, PenLine, Lightbulb, Wand2, Coffee, TrendingDown, TrendingUp, CalendarClock, Flame } from 'lucide-react'
 import { Page, PageHeader } from '../components/Layout'
 import { MonthSwitcher } from '../components/MonthSwitcher'
 import { AnimatedNumber, Badge, Button, Card, CardTitle, Empty, Progress } from '../components/ui'
 import { toast } from '../components/ui/overlay'
-import { CategoryDonut, PaceChart, Ring } from '../components/charts'
+import { Ring } from '../components/charts/Ring'
+
+const PaceChart = lazy(() => import('../components/charts').then((m) => ({ default: m.PaceChart })))
+const CategoryDonut = lazy(() => import('../components/charts').then((m) => ({ default: m.CategoryDonut })))
+const ChartSkeleton = ({ h = 180 }: { h?: number }) => <div className="shimmer rounded-xl" style={{ height: h }} />
 import { TxGroups } from '../components/TxList'
 import { useAllTxCount, useBudgetTotal, useCategoryMap, useCategories, usePeriod, useRangeTx } from '../lib/hooks'
 import { currentPeriodKey, dayjs, fmt, round2, shiftPeriod, today } from '../lib/format'
@@ -17,6 +21,9 @@ import { useSettings } from '../store/settings'
 import { aiReady } from '../lib/ai/client'
 import { aiInsights, type Insight } from '../lib/ai/features'
 import { loadDemo } from '../lib/demo'
+import { getMeta, setMeta } from '../lib/db'
+import { exportBackup } from '../lib/io'
+import { useLiveQuery } from 'dexie-react-hooks'
 
 function greet() {
   const h = dayjs().hour()
@@ -82,7 +89,7 @@ export default function Dashboard() {
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 [&>*]:min-w-0">
           {/* Hero */}
-          <div className="relative overflow-hidden rounded-2xl bg-hero p-5 text-hero-fg md:p-6 lg:col-span-8">
+          <div className="relative overflow-hidden rounded-2xl bg-hero p-5 text-hero-fg md:p-6 lg:col-span-8 dark:ring-1 dark:ring-line">
             <div className="relative">
               <div className="flex items-center justify-between">
                 <button onClick={() => set({ hideAmounts: !hide })} className="flex items-center gap-1.5 text-[13px] font-medium text-white/80" aria-label="隐藏金额">
@@ -134,7 +141,7 @@ export default function Dashboard() {
                   <div className="text-right text-[11.5px] leading-relaxed text-white/80">
                     今日已花 <span className="num font-semibold text-white">{fmt(todaySpent)}</span>
                     <br />
-                    之后每天 <span className="num font-semibold text-white">{fmt(perDay)}</span>
+                    明天起每天 <span className="num font-semibold text-white">{fmt(perDay)}</span>
                   </div>
                 </div>
               )}
@@ -145,6 +152,8 @@ export default function Dashboard() {
               )}
             </div>
           </div>
+
+          <BackupNudge count={count} />
 
           {/* AI quick bar + insights */}
           <div className="flex flex-col gap-4 lg:col-span-4">
@@ -166,7 +175,9 @@ export default function Dashboard() {
             >
               累计支出 vs 预算节奏
             </CardTitle>
-            <PaceChart series={series} budget={budget} />
+            <Suspense fallback={<ChartSkeleton />}>
+              <PaceChart series={series} budget={budget} />
+            </Suspense>
             <div className="mt-2 flex gap-4 text-[11.5px] text-muted">
               <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 rounded bg-accent" />实际累计</span>
               {budget > 0 && <span className="flex items-center gap-1.5"><span className="h-0 w-4 border-t-[1.5px] border-dashed border-muted" />均匀花完预算</span>}
@@ -241,7 +252,9 @@ export default function Dashboard() {
           <Card className="p-5 lg:col-span-4">
             <CardTitle action={<Link to="/stats" className="text-[12.5px] text-accent">详细统计</Link>}>支出构成</CardTitle>
             {s.byCategory.length ? (
-              <CategoryDonut data={s.byCategory} cats={cmap} total={s.expense} onSelect={(id) => nav(`/bills?cat=${id}&p=${key}`)} />
+              <Suspense fallback={<ChartSkeleton h={220} />}>
+                <CategoryDonut data={s.byCategory} cats={cmap} total={s.expense} onSelect={(id) => nav(`/bills?cat=${id}&p=${key}`)} />
+              </Suspense>
             ) : (
               <div className="py-10 text-center text-[13px] text-muted">暂无支出</div>
             )}
@@ -249,6 +262,34 @@ export default function Dashboard() {
         </div>
       )}
     </Page>
+  )
+}
+
+/** Local-first means the browser is the only copy — nudge for a backup now and then. */
+function BackupNudge({ count }: { count: number }) {
+  const state = useLiveQuery(async () => ({ last: await getMeta<number>('backup.last', 0), snooze: await getMeta<number>('backup.snooze', 0) }), [])
+  if (!state || count < 30) return null
+  const now = Date.now()
+  const DAY = 86400000
+  if (state.snooze > now || (state.last && now - state.last < 30 * DAY)) return null
+  return (
+    <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface px-4 py-3 text-[13px] sm:flex-row sm:items-center lg:col-span-12">
+      <span className="flex min-w-0 flex-1 gap-3 text-fg-2">
+      <Database className="mt-0.5 size-4 shrink-0 text-muted" />
+      <span className="min-w-0 flex-1">
+        {state.last ? `上次备份是 ${dayjs(state.last).fromNow()}。` : '你已经记了 ' + count + ' 笔，还没有备份过。'}
+        账本只保存在这台设备的浏览器里，清理浏览器数据或换手机前记得备份。
+      </span>
+      </span>
+      <div className="flex shrink-0 justify-end gap-2">
+        <Button size="sm" variant="ghost" onClick={() => setMeta('backup.snooze', now + 7 * DAY)}>
+          稍后
+        </Button>
+        <Button size="sm" variant="primary" onClick={() => exportBackup().then(() => toast.success('已导出备份文件'))}>
+          立即备份
+        </Button>
+      </div>
+    </div>
   )
 }
 

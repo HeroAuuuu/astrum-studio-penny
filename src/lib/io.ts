@@ -19,6 +19,7 @@ export async function exportBackup() {
     meta: await db.meta.toArray(),
   }
   download(`penny-backup-${dayjs().format('YYYYMMDD-HHmm')}.json`, JSON.stringify(data), 'application/json')
+  await db.meta.put({ key: 'backup.last', value: Date.now() })
 }
 
 export async function importBackup(file: File, mode: 'merge' | 'replace') {

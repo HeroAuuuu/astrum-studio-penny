@@ -6,7 +6,7 @@ import { Plus, Target, Repeat, Wallet, PiggyBank, Trash2, CalendarClock, Pause, 
 import { Page, PageHeader } from '../components/Layout'
 import { Button, Card, CardTitle, CategoryIcon, Empty, Field, Input, Progress, Select, Segmented, Badge } from '../components/ui'
 import { Sheet, toast, confirmDialog } from '../components/ui/overlay'
-import { Ring } from '../components/charts'
+import { Ring } from '../components/charts/Ring'
 import { db, setMeta, uid, type Goal, type Recurring } from '../lib/db'
 import { useAccountBalances, useAccounts, useBudgetTotal, useCategories, usePeriod, useRangeTx } from '../lib/hooks'
 import { currentPeriodKey, dayjs, fmt, round2, today } from '../lib/format'

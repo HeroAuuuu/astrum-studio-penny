@@ -10,6 +10,7 @@ import { addTxs, buildHistory, localParse, type TxDraft } from '../lib/tx'
 import { aiParseImages, aiParseText } from '../lib/ai/features'
 import { aiReady } from '../lib/ai/client'
 import { fileToDataURL } from '../lib/io'
+import { budgetAlerts } from '../lib/alerts'
 import { fmt, relDate } from '../lib/format'
 import { db } from '../lib/db'
 import { useSettings } from '../store/settings'
@@ -83,6 +84,7 @@ export function QuickAI() {
   async function commit() {
     if (!drafts?.length) return
     const txs = await addTxs(drafts.map((d) => ({ ...d, source: images.length ? 'image' : 'ai' })), { accountId: defaultAccountId })
+    budgetAlerts(txs)
     toast.success(`已记 ${txs.length} 笔`, { label: '撤销', run: () => db.transactions.bulkDelete(txs.map((t) => t.id)) })
     closeQuick()
   }
