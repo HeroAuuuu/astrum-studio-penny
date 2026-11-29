@@ -58,6 +58,11 @@ export async function loadDemo() {
     { id: 'demo-r1', name: 'B站大会员', type: 'expense', amount: 25, categoryId: 'sub', accountId: 'alipay', freq: 'monthly', nextDate: dayjs().date(15).add(dayjs().date() >= 15 ? 1 : 0, 'month').format('YYYY-MM-DD'), active: true },
     { id: 'demo-r2', name: '话费', type: 'expense', amount: 30, categoryId: 'phone', accountId: 'wechat', freq: 'monthly', nextDate: dayjs().date(20).add(dayjs().date() >= 20 ? 1 : 0, 'month').format('YYYY-MM-DD'), active: true },
   ])
+  const { createDebt, repayDebt } = await import('./debts')
+  await createDebt({ person: '小王', kind: 'owed', amount: 26, note: '火锅 AA', date: dayjs().subtract(3, 'day').format('YYYY-MM-DD'), accountId: 'wechat' })
+  await createDebt({ person: '阿杰', kind: 'owed', amount: 15, note: '帮带奶茶', date: dayjs().subtract(1, 'day').format('YYYY-MM-DD'), accountId: 'wechat' })
+  const lent = await createDebt({ person: '室友小李', kind: 'owe', amount: 50, note: '借的车费', date: dayjs().subtract(6, 'day').format('YYYY-MM-DD'), accountId: 'alipay' })
+  await repayDebt(lent.id, 20)
   await db.categories.update('takeout', { budget: 300 })
   await db.categories.update('drink', { budget: 120 })
   await setMeta('budget.total', 2600)
@@ -65,5 +70,5 @@ export async function loadDemo() {
 }
 
 export async function clearAll() {
-  await Promise.all([db.transactions.clear(), db.goals.clear(), db.recurring.clear(), db.chats.clear(), db.reports.clear()])
+  await Promise.all([db.transactions.clear(), db.goals.clear(), db.recurring.clear(), db.chats.clear(), db.reports.clear(), db.debts.clear()])
 }

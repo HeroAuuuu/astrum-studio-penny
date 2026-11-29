@@ -17,6 +17,7 @@ export async function exportBackup() {
     goals: await db.goals.toArray(),
     reports: await db.reports.toArray(),
     meta: await db.meta.toArray(),
+    debts: await db.debts.toArray(),
   }
   download(`penny-backup-${dayjs().format('YYYYMMDD-HHmm')}.json`, JSON.stringify(data), 'application/json')
   await db.meta.put({ key: 'backup.last', value: Date.now() })
@@ -25,9 +26,9 @@ export async function exportBackup() {
 export async function importBackup(file: File, mode: 'merge' | 'replace') {
   const data = JSON.parse(await file.text())
   if (data.app !== 'penny') throw new Error('这不是 Penny 的备份文件')
-  await db.transaction('rw', [db.transactions, db.categories, db.accounts, db.recurring, db.goals, db.reports, db.meta], async () => {
+  await db.transaction('rw', [db.transactions, db.categories, db.accounts, db.recurring, db.goals, db.reports, db.meta, db.debts], async () => {
     if (mode === 'replace') {
-      await Promise.all([db.transactions.clear(), db.categories.clear(), db.accounts.clear(), db.recurring.clear(), db.goals.clear(), db.reports.clear(), db.meta.clear()])
+      await Promise.all([db.transactions.clear(), db.categories.clear(), db.accounts.clear(), db.recurring.clear(), db.goals.clear(), db.reports.clear(), db.meta.clear(), db.debts.clear()])
     }
     await db.transactions.bulkPut(data.transactions ?? [])
     await db.categories.bulkPut(data.categories ?? [])
@@ -36,6 +37,7 @@ export async function importBackup(file: File, mode: 'merge' | 'replace') {
     await db.goals.bulkPut(data.goals ?? [])
     await db.reports.bulkPut(data.reports ?? [])
     await db.meta.bulkPut(data.meta ?? [])
+    await db.debts.bulkPut(data.debts ?? [])
   })
   return (data.transactions ?? []).length as number
 }

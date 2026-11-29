@@ -7,6 +7,7 @@ import { Page, PageHeader } from '../components/Layout'
 import { Button, Card, CardTitle, CategoryIcon, Empty, Field, Input, Progress, Select, Segmented, Badge } from '../components/ui'
 import { Sheet, toast, confirmDialog } from '../components/ui/overlay'
 import { Ring } from '../components/charts/Ring'
+import { DebtsCard } from '../components/DebtsCard'
 import { db, setMeta, uid, type Goal, type Recurring } from '../lib/db'
 import { useAccountBalances, useAccounts, useBudgetTotal, useCategories, usePeriod, useRangeTx } from '../lib/hooks'
 import { currentPeriodKey, dayjs, fmt, round2, today } from '../lib/format'
@@ -17,10 +18,11 @@ import { addTxs } from '../lib/tx'
 export default function Plan() {
   return (
     <Page>
-      <PageHeader title="规划" sub="预算 · 心愿 · 订阅 · 账户" />
+      <PageHeader title="规划" sub="预算 · 借还款 · 心愿 · 订阅 · 账户" />
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 [&>*]:min-w-0">
         <BudgetCard />
         <div className="flex flex-col gap-4">
+          <DebtsCard />
           <GoalsCard />
           <RecurringCard />
           <AccountsCard />

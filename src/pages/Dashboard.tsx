@@ -13,7 +13,7 @@ const PaceChart = lazy(() => import('../components/charts').then((m) => ({ defau
 const CategoryDonut = lazy(() => import('../components/charts').then((m) => ({ default: m.CategoryDonut })))
 const ChartSkeleton = ({ h = 180 }: { h?: number }) => <div className="shimmer rounded-xl" style={{ height: h }} />
 import { TxGroups } from '../components/TxList'
-import { useAllTxCount, useBudgetTotal, useCategoryMap, useCategories, usePeriod, useRangeTx } from '../lib/hooks'
+import { useStreak, useAllTxCount, useBudgetTotal, useCategoryMap, useCategories, usePeriod, useRangeTx } from '../lib/hooks'
 import { currentPeriodKey, dayjs, fmt, round2, shiftPeriod, today } from '../lib/format'
 import { dailySeries, periodProgress, summarize } from '../lib/stats'
 import { useUI } from '../store/ui'
@@ -45,6 +45,7 @@ export default function Dashboard() {
   const hide = useSettings((s) => s.hideAmounts)
   const set = useSettings((s) => s.set)
   const nav = useNavigate()
+  const streak = useStreak()
 
   const s = useMemo(() => summarize(txs ?? []), [txs])
   const ps = useMemo(() => summarize(prevTxs ?? []), [prevTxs])
@@ -73,7 +74,7 @@ export default function Dashboard() {
             {nickname ? `，${nickname}` : ''}
           </span>
         }
-        sub={`${dayjs().format('M月D日 ddd')}${prog.isCurrent ? ` · 本期还剩 ${prog.remaining} 天` : ''}`}
+        sub={`${dayjs().format('M月D日 ddd')}${streak.days >= 2 ? ` · 已连续记账 ${streak.days} 天` : prog.isCurrent ? ` · 本期还剩 ${prog.remaining} 天` : ''}${streak.days >= 2 && !streak.today ? '，今天还没记' : ''}`}
         right={
           <>
             <MonthSwitcher value={key} onChange={setKey} />

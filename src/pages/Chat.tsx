@@ -496,6 +496,10 @@ function summarizeTool(t: ToolCallRecord): string {
         return `${a.name} ¥${a.target}`
       case 'create_recurring':
         return `${a.name} ¥${a.amount}`
+      case 'add_debt':
+        return a.kind === 'owe' ? `欠 ${a.person} ¥${a.amount}` : `${a.person} 欠你 ¥${a.amount}`
+      case 'settle_debt':
+        return r?.done ? r.done.map((d: { person: string; paid: number }) => `${d.person} ¥${d.paid}`).join('、') : a.person ?? ''
       default:
         return ''
     }
@@ -506,7 +510,7 @@ function summarizeTool(t: ToolCallRecord): string {
 
 function ToolChip({ t, onUndo }: { t: ToolCallRecord; onUndo: () => void }) {
   const [open, setOpen] = useState(false)
-  const write = ['add_transactions', 'update_transaction', 'delete_transactions', 'set_budget', 'create_goal', 'create_recurring'].includes(t.name)
+  const write = ['add_transactions', 'update_transaction', 'delete_transactions', 'set_budget', 'create_goal', 'create_recurring', 'add_debt', 'settle_debt'].includes(t.name)
   return (
     <div className={clsx('overflow-hidden rounded-xl border text-[12.5px]', write && t.status === 'done' ? 'border-income/30 bg-income-soft' : 'border-line bg-surface-2/70')}>
       <div className="flex items-center gap-2 px-3 py-2">

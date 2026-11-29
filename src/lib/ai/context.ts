@@ -1,6 +1,7 @@
 import { db, getMeta } from '../db'
 import { currentPeriodKey, dayjs, periodOf, round2, today } from '../format'
 import { summarize, periodProgress } from '../stats'
+import { netByPerson } from '../debts'
 import { useSettings } from '../../store/settings'
 
 export async function buildContext() {
@@ -12,6 +13,7 @@ export async function buildContext() {
   const prog = periodProgress(p)
   const left = budget ? round2(budget - s.expense) : null
   const { nickname, defaultAccountId, monthStartDay } = useSettings.getState()
+  const debts = netByPerson(await db.debts.toArray())
 
   const lines = [
     `今天：${today()}（${dayjs().format('dddd')}），当前时间 ${dayjs().format('HH:mm')}`,
@@ -21,6 +23,7 @@ export async function buildContext() {
       ? `月预算 ${budget}，剩余 ${left}，剩余每日可花约 ${prog.remaining ? round2(Math.max(left!, 0) / prog.remaining) : 0}`
       : '尚未设置月预算',
     nickname ? `用户昵称：${nickname}` : '',
+    debts.length ? '未结清往来：' + debts.slice(0, 8).map(([p, v]) => (v > 0 ? `${p} 欠用户 ${v}` : `用户欠 ${p} ${-v}`)).join('，') : '',
     '',
     '支出分类（id: 名称）：' + cats.filter((c) => c.type === 'expense' && !c.hidden).map((c) => `${c.id}: ${c.name}${c.budget ? `(预算${c.budget})` : ''}`).join('，'),
     '收入分类（id: 名称）：' + cats.filter((c) => c.type === 'income' && !c.hidden).map((c) => `${c.id}: ${c.name}`).join('，'),
@@ -53,6 +56,7 @@ ${ctx}
 - 不要使用任何 emoji、颜文字或装饰性符号；语气平实，不要客套和夸张的感叹。
 - 回答关于花销/收入的问题前，先用工具查询真实数据，绝不编造数字。可以连续调用多个工具。
 - 用户描述了一笔或多笔消费/收入（如"中午食堂12 奶茶15"），直接调用 add_transactions 记账，不需要再确认；日期按"今天/昨天/周一"等相对今天推算；分类和账户从上面的 id 中选择最合适的，备注保留用户原话中的关键信息（如店名、物品）。
+- 借钱、垫付、AA 用 add_debt / settle_debt；AA 时用户只承担自己那份为支出。
 - 删除账目必须调用 delete_transactions（应用会弹窗让用户确认）。修改用 update_transaction。
 - 记完账后用一两句话确认，并在有意义时补一句当月预算情况（如"本月还剩 ¥xxx，每天可花 ¥xx"）。
 - 做分析时善用 Markdown：小标题、列表、表格；数字要具体；给出针对学生、可立刻执行的建议（如食堂替代外卖、奶茶频率、学生优惠、二手教材、兼职思路）。

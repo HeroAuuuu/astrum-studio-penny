@@ -19,6 +19,7 @@ const Stats = lazy(() => import('./pages/Stats'))
 const Chat = lazy(() => import('./pages/Chat'))
 const Plan = lazy(() => import('./pages/Plan'))
 const Settings = lazy(() => import('./pages/Settings'))
+const Year = lazy(() => import('./pages/Year'))
 
 function Shortcuts() {
   const nav = useNavigate()
@@ -98,6 +99,7 @@ export default function App() {
               <Route path="stats" element={<Stats />} />
               <Route path="ai" element={<Chat />} />
               <Route path="plan" element={<Plan />} />
+              <Route path="year" element={<Year />} />
               <Route path="settings" element={<Settings />} />
               <Route path="*" element={<Dashboard />} />
             </Route>

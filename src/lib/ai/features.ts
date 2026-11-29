@@ -156,3 +156,49 @@ export async function aiInsights(key: string, force = false): Promise<Insight[]>
 export async function aiTest() {
   return runAI({ system: '你是一个测试助手。', history: [{ role: 'user', text: '只回复两个字：你好' }], maxSteps: 1 })
 }
+
+/* ---------------- Year in review ---------------- */
+
+export async function yearDigest(year: number) {
+  const start = `${year}-01-01`
+  const end = `${year}-12-31`
+  const [txs, cats] = await Promise.all([db.transactions.where('date').between(start, end, true, true).toArray(), db.categories.toArray()])
+  const cn = new Map(cats.map((c) => [c.id, c.name]))
+  const s = summarize(txs)
+  const months = Array.from({ length: 12 }, (_, i) => {
+    const m = String(i + 1).padStart(2, '0')
+    const ms = summarize(txs.filter((t) => t.date.slice(5, 7) === m))
+    return { month: i + 1, expense: ms.expense, income: ms.income }
+  })
+  const notes = new Map<string, { n: number; amt: number }>()
+  for (const t of txs) {
+    if (t.type !== 'expense' || !t.note) continue
+    const v = notes.get(t.note) ?? { n: 0, amt: 0 }
+    v.n++
+    v.amt += t.amount
+    notes.set(t.note, v)
+  }
+  return {
+    year,
+    income: s.income,
+    expense: s.expense,
+    balance: s.balance,
+    count: s.count,
+    months: months.filter((m) => m.expense || m.income),
+    top_categories: s.byCategory.slice(0, 8).map((c) => ({ name: cn.get(c.id), amount: c.amount, count: c.count, share: s.expense ? `${Math.round((c.amount / s.expense) * 100)}%` : '0%' })),
+    biggest: s.biggest ? `${s.biggest.date} ${s.biggest.note || cn.get(s.biggest.categoryId)} ¥${s.biggest.amount}` : null,
+    frequent: [...notes.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 6).map(([k, v]) => `${k}：${v.n} 次共 ¥${round2(v.amt)}`),
+  }
+}
+
+export async function aiYearReport(year: number, onDelta: (d: string) => void, signal?: AbortSignal) {
+  const digest = await yearDigest(year)
+  const text = await runAI({
+    system: `${personaPrompt()}\n\n请根据用户一整年的账本数据写一份「年度财务回顾」。使用 Markdown，结构：\n## 这一年\n（3-4 句概括：总收支、结余、整体节奏）\n## 钱去了哪里\n（主要分类与变化，引用具体数字）\n## 习惯画像\n（3-5 条：高频消费、季节/月份规律、值得肯定的地方、需要警惕的地方）\n## 明年的三个目标\n（具体、可量化、适合学生）\n不要使用任何 emoji，不要编造数据中没有的信息。数据很少时如实说明。`,
+    history: [{ role: 'user', text: '这是我的年度数据：\n```json\n' + JSON.stringify(digest, null, 1) + '\n```' }],
+    onEvent: (e) => e.type === 'text' && onDelta(e.delta),
+    signal,
+  })
+  await db.reports.put({ id: `year-${year}`, content: text, createdAt: Date.now() })
+  return text
+}

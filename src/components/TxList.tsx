@@ -4,6 +4,7 @@ import { useRef } from 'react'
 import { ArrowRightLeft, Repeat, MessageSquareText, ScanLine, FileSpreadsheet, Trash2 } from 'lucide-react'
 import { db, type Transaction } from '../lib/db'
 import { deleteTxs } from '../lib/tx'
+import { DEBT_ACCOUNT } from '../lib/debts'
 import { toast } from './ui/overlay'
 import { useAccountMap, useCategoryMap } from '../lib/hooks'
 import { fmt, relDate, round2, weekday } from '../lib/format'
@@ -17,6 +18,7 @@ export function TxRow({ t, index = 0 }: { t: Transaction; index?: number }) {
   const openForm = useUI((s) => s.openForm)
   const c = cmap.get(t.categoryId)
   const acc = amap.get(t.accountId)
+  const accName = (id?: string) => (id === DEBT_ACCOUNT ? '往来款' : (id && amap.get(id)?.name) || '?')
   const isTransfer = t.type === 'transfer'
   const SrcIcon = t.source === 'ai' ? MessageSquareText : t.source === 'image' ? ScanLine : t.source === 'recurring' ? Repeat : t.source === 'import' ? FileSpreadsheet : null
   // Swipe left to delete (touch devices only)
@@ -72,7 +74,7 @@ export function TxRow({ t, index = 0 }: { t: Transaction; index?: number }) {
         <div className="flex items-center gap-1 truncate text-[12px] text-muted">
           {isTransfer ? (
             <span>
-              {acc?.name} → {t.toAccountId ? amap.get(t.toAccountId)?.name : '?'}
+              {accName(t.accountId)} → {accName(t.toAccountId)}
             </span>
           ) : (
             <>

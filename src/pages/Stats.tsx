@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { FileText, RefreshCw, Square, Copy } from 'lucide-react'
+import { FileText, RefreshCw, Square, Copy, ChevronRight } from 'lucide-react'
 import { Page, PageHeader } from '../components/Layout'
 import { MonthSwitcher } from '../components/MonthSwitcher'
 import { Button, Card, CardTitle, CategoryIcon, Empty, Segmented } from '../components/ui'
@@ -54,7 +54,14 @@ export default function Stats() {
 
   return (
     <Page>
-      <PageHeader title="统计" sub={p.label} right={<MonthSwitcher value={key} onChange={(k) => { setKey(k); setDay(undefined) }} />} />
+      <PageHeader title="统计" sub={p.label} right={
+          <>
+            <Button variant="secondary" size="sm" className="max-sm:hidden" onClick={() => nav('/year')}>
+              年度报告
+            </Button>
+            <MonthSwitcher value={key} onChange={(k) => { setKey(k); setDay(undefined) }} />
+          </>
+        } />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Kpi label="总支出" value={fmt(s.expense)} />
@@ -62,6 +69,10 @@ export default function Stats() {
         <Kpi label="日均支出" value={fmt(round2(s.expense / days))} sub={`${activeDays} 天有消费`} />
         <Kpi label="最大一笔" value={s.biggest ? fmt(s.biggest.amount) : '—'} sub={s.biggest ? s.biggest.note || cmap.get(s.biggest.categoryId)?.name : undefined} />
       </div>
+
+      <button onClick={() => nav('/year')} className="mt-3 flex w-full items-center justify-between rounded-xl border border-line bg-surface px-4 py-3 text-[13.5px] font-medium sm:hidden">
+        查看 {dayjs().year()} 年度报告 <ChevronRight className="size-4 text-muted" />
+      </button>
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-12 [&>*]:min-w-0">
         <Card className="p-5 lg:col-span-7">

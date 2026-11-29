@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo } from 'react'
 import { db, getMeta, type Account, type Category, type Transaction } from './db'
-import { periodOf, type Period } from './format'
+import { dayjs, periodOf, type Period } from './format'
 import { useSettings } from '../store/settings'
 
 const EMPTY: never[] = []
@@ -59,4 +59,23 @@ export function useAccountBalances() {
     })
     return bal
   }, [], new Map<string, number>())
+}
+
+/** Consecutive days (ending today, or yesterday if today is still empty) with at least one record. */
+export function useStreak() {
+  return useLiveQuery(async () => {
+    const since = dayjs().subtract(400, 'day').format('YYYY-MM-DD')
+    const dates = new Set<string>()
+    await db.transactions.where('date').aboveOrEqual(since).each((t) => {
+      dates.add(t.date)
+    })
+    let d = dayjs()
+    if (!dates.has(d.format('YYYY-MM-DD'))) d = d.subtract(1, 'day')
+    let n = 0
+    while (dates.has(d.format('YYYY-MM-DD'))) {
+      n++
+      d = d.subtract(1, 'day')
+    }
+    return { days: n, today: dates.has(dayjs().format('YYYY-MM-DD')) }
+  }, [], { days: 0, today: false })
 }

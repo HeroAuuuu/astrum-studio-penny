@@ -98,6 +98,24 @@ export interface Chat {
   updatedAt: number
 }
 
+/** Money owed between the user and someone else (lent / borrowed / AA shares). */
+export interface Debt {
+  id: string
+  person: string
+  /** owed: they owe me (借出/AA 待收)  ·  owe: I owe them (借入) */
+  kind: 'owed' | 'owe'
+  amount: number
+  paid: number
+  note: string
+  date: string
+  accountId?: string
+  settled: boolean
+  createdAt: number
+  history: { date: string; amount: number }[]
+  /** Transfers written for this debt (so undo/delete can remove them). */
+  txIds?: string[]
+}
+
 export interface Report {
   id: string // month key
   content: string
@@ -118,6 +136,7 @@ export const db = new Dexie('penny') as Dexie & {
   chats: EntityTable<Chat, 'id'>
   reports: EntityTable<Report, 'id'>
   meta: EntityTable<Meta, 'key'>
+  debts: EntityTable<Debt, 'id'>
 }
 
 db.version(1).stores({
@@ -129,6 +148,9 @@ db.version(1).stores({
   chats: 'id, updatedAt',
   reports: 'id',
   meta: 'key',
+})
+db.version(2).stores({
+  debts: 'id, person, kind, settled, createdAt',
 })
 
 export const uid = () =>

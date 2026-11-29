@@ -1,4 +1,5 @@
-import { db, getMeta, setMeta, uid, type Transaction } from '../db'
+import { db, getMeta, setMeta, uid, type Debt, type Transaction } from '../db'
+import { createDebt, netByPerson, outstanding, repayDebt } from '../debts'
 import { dayjs, periodOf, currentPeriodKey, round2 } from '../format'
 import { summarize, periodProgress } from '../stats'
 import { addTxs, deleteTxs, updateTx, type TxDraft } from '../tx'
@@ -135,6 +136,35 @@ export const TOOLS: ToolDef[] = [
       type: 'object',
       properties: { name: { type: 'string' }, target: { type: 'number' }, deadline: dateProp, saved: { type: 'number' } },
       required: ['name', 'target'],
+    },
+  },
+  {
+    name: 'get_debts',
+    description: '获取借还款/AA 往来：谁欠用户多少、用户欠谁多少（含明细与 id）。',
+    parameters: { type: 'object', properties: { include_settled: { type: 'boolean' } } },
+  },
+  {
+    name: 'add_debt',
+    description: '记录一笔借还款往来。kind=owed 表示对方欠用户（借出、垫付、AA 待收）；kind=owe 表示用户欠对方（借入）。若给出 account_id 会同步记录账户资金变动（不计入收支）。AA 聚餐请用 add_transactions 记用户自己那份，再为每位同伴调用本工具。',
+    parameters: {
+      type: 'object',
+      properties: {
+        person: { type: 'string' },
+        kind: { type: 'string', enum: ['owed', 'owe'] },
+        amount: { type: 'number' },
+        note: { type: 'string' },
+        date: dateProp,
+        account_id: { type: 'string' },
+      },
+      required: ['person', 'kind', 'amount'],
+    },
+  },
+  {
+    name: 'settle_debt',
+    description: '记录还款/收款。传 debt_id（先用 get_debts 查）或 person（结清与此人的全部未结往来）。amount 省略表示全部结清。',
+    parameters: {
+      type: 'object',
+      properties: { debt_id: { type: 'string' }, person: { type: 'string' }, amount: { type: 'number' } },
     },
   },
   {
@@ -358,6 +388,44 @@ export async function execTool(callId: string, name: string, a: Args, ctx: ToolC
       await db.goals.add({ id: uid(), name: a.name, target: Number(a.target), saved: Number(a.saved ?? 0), icon: 'Target', color: '#8b5cf6', deadline: a.deadline, createdAt: Date.now() })
       return { output: { ok: true } }
     }
+    case 'get_debts': {
+      const list = await db.debts.toArray()
+      const open = list.filter((d) => a.include_settled || !d.settled)
+      return {
+        output: {
+          by_person: netByPerson(list).map(([p, v]) => ({ person: p, net: v, meaning: v > 0 ? `${p} 欠用户` : `用户欠 ${p}` })),
+          items: open.map((d) => ({ id: d.id, person: d.person, kind: d.kind, amount: d.amount, paid: d.paid, outstanding: outstanding(d), note: d.note, date: d.date, settled: d.settled })),
+        },
+      }
+    }
+    case 'add_debt': {
+      if (!(Number(a.amount) > 0) || !a.person) return { output: { error: '需要 person 和正数 amount' }, error: true }
+      const d = await createDebt({
+        person: String(a.person),
+        kind: a.kind === 'owe' ? 'owe' : 'owed',
+        amount: Number(a.amount),
+        note: a.note,
+        date: /^\d{4}-\d{2}-\d{2}$/.test(a.date ?? '') ? a.date : undefined,
+        accountId: n.accIds.has(a.account_id) ? a.account_id : undefined,
+      })
+      return { output: { ok: true, id: d.id } }
+    }
+    case 'settle_debt': {
+      const targets = a.debt_id
+        ? [await db.debts.get(a.debt_id)].filter(Boolean)
+        : (await db.debts.where('person').equals(String(a.person ?? '')).toArray()).filter((d) => !d.settled)
+      if (!targets.length) return { output: { error: '没有找到未结清的往来' }, error: true }
+      let left = a.amount != null ? Number(a.amount) : Infinity
+      const done: { person: string; paid: number; settled: boolean }[] = []
+      for (const d of targets as Debt[]) {
+        if (left <= 0) break
+        const amt = Math.min(left, outstanding(d))
+        const r = await repayDebt(d.id, amt)
+        left -= amt
+        if (r) done.push({ person: r.person, paid: amt, settled: r.settled })
+      }
+      return { output: { ok: true, done } }
+    }
     case 'create_recurring': {
       const def = useSettings.getState().defaultAccountId
       await db.recurring.add({
@@ -389,4 +457,7 @@ export const TOOL_LABEL: Record<string, string> = {
   get_goals_and_subscriptions: '查看心愿与订阅',
   create_goal: '创建心愿',
   create_recurring: '创建周期账',
+  get_debts: '查看借还款',
+  add_debt: '记录往来',
+  settle_debt: '记录还款',
 }

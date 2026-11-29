@@ -1,7 +1,7 @@
 import clsx from 'clsx'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowRightLeft, CalendarDays, Delete, Trash2, Wallet, Hash } from 'lucide-react'
+import { ArrowRightLeft, CalendarDays, Delete, Trash2, Wallet, Hash, Users, Minus, Plus } from 'lucide-react'
 import { Sheet, toast, confirmDialog } from './ui/overlay'
 import { CategoryIcon, Segmented, Button } from './ui'
 import { useAccounts, useCategories } from '../lib/hooks'
@@ -12,6 +12,7 @@ import { addTxs, buildHistory, deleteTxs, updateTx } from '../lib/tx'
 import { dayjs, fmt, nowTime, round2, today } from '../lib/format'
 import { guessCategory } from '../lib/stats'
 import { budgetAlerts } from '../lib/alerts'
+import { createDebt, deleteDebt } from '../lib/debts'
 
 function evalExpr(expr: string): number {
   const parts = expr.match(/[+-]?[^+-]+/g) ?? []
@@ -35,6 +36,8 @@ export function TransactionForm() {
   const [time, setTime] = useState<string | undefined>()
   const [note, setNote] = useState('')
   const [saving, setSaving] = useState(false)
+  /** AA split: n people in total (including me) and who the others are. */
+  const [aa, setAa] = useState<{ n: number; names: string } | null>(null)
   const history = useRef<Map<string, string>>(undefined)
   const dateRef = useRef<HTMLInputElement>(null)
   const noteRef = useRef<HTMLInputElement>(null)
@@ -53,6 +56,7 @@ export function TransactionForm() {
     setDate(src?.date ?? today())
     setTime(src?.time)
     setNote([src?.note ?? '', ...(src?.tags ?? []).map((t) => `#${t}`)].filter(Boolean).join(' '))
+    setAa(null)
     buildHistory().then((h) => (history.current = h))
   }, [form.open]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -72,6 +76,16 @@ export function TransactionForm() {
     }
     if (!list.find((c) => c.id === categoryId)) setCategoryId(list[0]?.id ?? '')
   }, [note, type, list]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // keep the selected (possibly auto-matched) category visible in the scrollable grid
+  const gridRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = gridRef.current?.querySelector<HTMLElement>(`[data-cat="${categoryId}"]`)
+    const grid = gridRef.current
+    if (!el || !grid) return
+    const top = el.offsetTop - grid.offsetTop
+    if (top < grid.scrollTop || top + el.offsetHeight > grid.scrollTop + grid.clientHeight) grid.scrollTo({ top: top - 8, behavior: 'smooth' })
+  }, [categoryId])
 
   const amount = evalExpr(expr)
   const hasOp = /[+-]/.test(expr.slice(1))
@@ -138,14 +152,32 @@ export function TransactionForm() {
         toast.success('已更新')
         closeForm()
       } else {
-        const added = await addTxs([{ type, amount, categoryId, accountId, toAccountId, date, time: date === today() ? time ?? nowTime() : time, note: plain, tags }], { accountId })
+        const split = type === 'expense' && aa && aa.n > 1 ? aa : null
+        const share = split ? round2(amount / split.n) : 0
+        const mine = split ? round2(amount - share * (split.n - 1)) : amount
+        const added = await addTxs(
+          [{ type, amount: mine, categoryId, accountId, toAccountId, date, time: date === today() ? time ?? nowTime() : time, note: split ? `${plain || '聚餐'}（AA ${split.n} 人，共 ${fmt(amount)}）` : plain, tags }],
+          { accountId },
+        )
         const t = added[0]
+        const debtIds: string[] = []
+        if (split) {
+          const names = split.names.split(/[\s,，、]+/).filter(Boolean)
+          for (let i = 0; i < split.n - 1; i++) {
+            const d = await createDebt({ person: names[i] ?? `同伴${i + 1}`, kind: 'owed', amount: share, note: `${plain || '聚餐'} AA`, date, accountId })
+            debtIds.push(d.id)
+          }
+        }
         navigator.vibrate?.(8)
         budgetAlerts(added)
-        toast.success(`已记一笔 ${fmt(type === 'income' ? amount : -amount, { sign: true })}`, {
+        toast.success(split ? `已记 AA：你的部分 ${fmt(mine)}，待收 ${fmt(round2(amount - mine))}` : `已记一笔 ${fmt(type === 'income' ? amount : -amount, { sign: true })}`, {
           label: '撤销',
-          run: () => db.transactions.delete(t.id),
+          run: async () => {
+            await db.transactions.delete(t.id)
+            for (const id of debtIds) await deleteDebt(id)
+          },
         })
+        setAa(null)
         if (again) {
           setExpr('')
           setNote('')
@@ -215,10 +247,11 @@ export function TransactionForm() {
 
       {/* Categories / transfer accounts */}
       {type !== 'transfer' ? (
-        <div className="mt-4 grid max-h-[188px] grid-cols-5 gap-x-1 gap-y-2.5 overflow-y-auto py-1">
+        <div ref={gridRef} className="relative mt-4 grid max-h-[188px] grid-cols-5 gap-x-1 gap-y-2.5 overflow-y-auto py-1">
           {list.map((c) => (
             <button
               key={c.id}
+              data-cat={c.id}
               type="button"
               onClick={() => {
                 setCategoryId(c.id)
@@ -243,6 +276,16 @@ export function TransactionForm() {
 
       {/* Meta row */}
       <div className="mt-3 flex items-center gap-2">
+        {type === 'expense' && !edit && (
+          <button
+            type="button"
+            onClick={() => setAa((v) => (v ? null : { n: 2, names: '' }))}
+            className={clsx('flex h-9 shrink-0 items-center gap-1 rounded-xl px-2.5 text-[13px] font-medium transition', aa ? 'bg-fg text-bg' : 'bg-surface-2 text-fg-2')}
+            title="和朋友 AA：只把你那份记为支出，其余记为待收"
+          >
+            <Users className="size-3.5" /> AA
+          </button>
+        )}
         {type !== 'transfer' && (
           <label className="relative flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-surface-2 pl-2.5 pr-2 text-[13px] text-fg-2">
             <Wallet className="size-3.5" />
@@ -284,6 +327,34 @@ export function TransactionForm() {
           {!note && <Hash className="pointer-events-none absolute right-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted" />}
         </div>
       </div>
+
+      <AnimatePresence initial={false}>
+        {aa && type === 'expense' && (
+          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
+            <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-line p-2.5 text-[13px]">
+              <span className="text-fg-2">共</span>
+              <div className="flex items-center rounded-lg bg-surface-2">
+                <button type="button" onClick={() => setAa({ ...aa, n: Math.max(2, aa.n - 1) })} className="flex size-7 items-center justify-center text-fg-2" aria-label="减少人数">
+                  <Minus className="size-3.5" />
+                </button>
+                <span className="num w-6 text-center font-semibold">{aa.n}</span>
+                <button type="button" onClick={() => setAa({ ...aa, n: Math.min(30, aa.n + 1) })} className="flex size-7 items-center justify-center text-fg-2" aria-label="增加人数">
+                  <Plus className="size-3.5" />
+                </button>
+              </div>
+              <span className="text-fg-2">人 · 每人</span>
+              <span className="num font-semibold">{fmt(amount > 0 ? round2(amount / aa.n) : 0)}</span>
+              <input
+                value={aa.names}
+                onChange={(e) => setAa({ ...aa, names: e.target.value })}
+                placeholder="和谁？用空格分隔，可不填"
+                className="h-8 min-w-[140px] flex-1 rounded-lg bg-surface-2 px-2.5 outline-none placeholder:text-muted"
+              />
+              <p className="w-full text-[11.5px] text-muted">只把你那份记为支出，其余 {aa.n - 1} 人的份额记到「规划 › 借还款」里待收。</p>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Keypad */}
       <div className="mt-4 grid grid-cols-4 gap-2">
