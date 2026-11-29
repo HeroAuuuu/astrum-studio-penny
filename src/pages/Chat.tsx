@@ -1,7 +1,7 @@
 import clsx from 'clsx'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -10,6 +10,9 @@ import {
 } from 'lucide-react'
 import { db, uid, type Chat, type ChatMessage, type ToolCallRecord } from '../lib/db'
 import { runAI, aiReady, resolveConfig } from '../lib/ai/client'
+import { contextWindow, estimateTokens, fitToolOutput, historyBudget, learnWindow, planHistory } from '../lib/ai/memory'
+import { compactChat } from '../lib/ai/compact'
+import { isContextError } from '../lib/ai/types'
 import { agentSystemPrompt } from '../lib/ai/context'
 import { TOOLS, TOOL_LABEL, execTool } from '../lib/ai/tools'
 import { getPreset } from '../lib/ai/providers'
@@ -50,6 +53,9 @@ export default function ChatPage() {
   const taRef = useRef<HTMLTextAreaElement>(null)
   const selfCreated = useRef<string | null>(null)
   const msgsRef = useRef<ChatMessage[]>([])
+  const [compacting, setCompacting] = useState(false)
+  const [usage, setUsage] = useState<{ used: number; window: number } | null>(null)
+  const [showSummary, setShowSummary] = useState(false)
   const nav = useNavigate()
   useSettings((s) => s.providers)
   const providerId = useSettings((s) => s.aiProvider)
@@ -68,6 +74,24 @@ export default function ChatPage() {
   }, [msgs, pending])
 
   useEffect(() => () => abort.current?.abort(), [])
+
+  // context usage of the open chat (refreshed when it changes and after each answer)
+  useEffect(() => {
+    if (!ready || running || !msgs.length) {
+      if (!msgs.length) setUsage(null)
+      return
+    }
+    let live = true
+    ;(async () => {
+      const sys = await agentSystemPrompt({ summary: chat?.summary })
+      const w = contextWindow(resolveConfig())
+      const plan = planHistory(msgs, chat, historyBudget(w, estimateTokens(sys)))
+      if (live) setUsage({ used: estimateTokens(sys) + plan.tokens + 2_600, window: w })
+    })()
+    return () => {
+      live = false
+    }
+  }, [chat?.id, chat?.summaryUntil, running, msgs.length, ready]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // question passed from the command palette
   const loc = useLocation()
@@ -122,28 +146,58 @@ export default function ChatPage() {
     }
     const patchTool = (tid: string, p: Partial<ToolCallRecord>) => patch((m) => ({ ...m, tools: m.tools!.map((t) => (t.id === tid ? { ...t, ...p } : t)) }))
 
-    try {
-      const system = await agentSystemPrompt()
-      // Keep the last ~20 turns of context, images only on the latest message.
-      const history = base.slice(-20).map((m, i, arr) => ({
-        role: m.role,
-        text: m.role === 'assistant' ? m.content || '(已执行操作)' : m.content,
-        images: i === arr.length - 1 ? m.images : undefined,
-      }))
+    const cfg = resolveConfig()
+    let window = contextWindow(cfg)
+    let lastRequestTokens = 0
+    const signal = abort.current.signal
+    let chatRec: Chat = (await db.chats.get(id)) ?? { id, title: '', messages: base, createdAt: Date.now(), updatedAt: Date.now() }
+
+    /** Build system prompt + history within the model's window, folding old turns into the summary if needed. */
+    const prepare = async (aggressive: boolean) => {
+      let system = await agentSystemPrompt({ summary: chatRec.summary })
+      let budget = historyBudget(window, estimateTokens(system))
+      let plan = planHistory(base, chatRec, budget)
+      // compact early (at 75% of the budget) so it happens in batches, not on every message;
+      // after a rejection keep only the latest message verbatim
+      if (aggressive || plan.overflow.length || plan.tokens > budget * 0.75) {
+        const keep = planHistory(base, chatRec, aggressive ? 1 : Math.round(budget * 0.4))
+        if (keep.overflow.length) {
+          setCompacting(true)
+          try {
+            chatRec = await compactChat(chatRec, keep.overflow, window, cfg, signal)
+          } finally {
+            setCompacting(false)
+          }
+          system = await agentSystemPrompt({ summary: chatRec.summary })
+          budget = historyBudget(window, estimateTokens(system))
+          plan = planHistory(base, chatRec, budget)
+        }
+      }
+      lastRequestTokens = estimateTokens(system) + plan.tokens + 2_600
+      setUsage({ used: lastRequestTokens, window })
+      return { system, history: plan.history }
+    }
+
+    const toolLimit = Math.min(12_000, Math.round(window * 0.22))
+    const attempt = async (aggressive: boolean) => {
+      const { system, history } = await prepare(aggressive)
       await runAI({
         system,
         history,
         tools: TOOLS,
-        signal: abort.current.signal,
+        signal,
         maxSteps: 10,
-        execTool: (callId, name, args) =>
-          execTool(callId, name, args as Record<string, unknown>, {
+        maxContextTokens: Math.round(window * 0.85),
+        execTool: async (callId, name, args) => {
+          const r = await execTool(callId, name, args as Record<string, unknown>, {
             confirm: (title, detail) => {
               patchTool(callId, { status: 'awaiting' })
               return new Promise<boolean>((resolve) => setPending({ title, detail, resolve }))
             },
             onUndo: (tid, undo) => patchTool(tid, { undo }),
-          }),
+          })
+          return { ...r, output: fitToolOutput(r.output, toolLimit) }
+        },
         onEvent: (e) => {
           if (e.type === 'text')
             patch((m) => {
@@ -167,6 +221,18 @@ export default function ChatPage() {
           }
         },
       })
+    }
+
+    try {
+      try {
+        await attempt(false)
+      } catch (e) {
+        // the provider said the request is too long: compact hard and try once more
+        if (isContextError(e) && !cur.content && !cur.tools?.length) {
+          window = Math.min(window, learnWindow(cfg, lastRequestTokens))
+          await attempt(true)
+        } else throw e
+      }
     } catch (e) {
       const err = e as Error
       if (err.name !== 'AbortError') patch((m) => ({ ...m, error: err.message }))
@@ -243,6 +309,11 @@ export default function ChatPage() {
             <button onClick={() => nav('/settings#ai')} className="flex items-center gap-1 truncate text-[11.5px] text-muted hover:text-accent">
               <span className={clsx('size-1.5 rounded-full', ready ? 'bg-income' : 'bg-warn')} />
               {ready ? `${getPreset(providerId).name} · ${cfg.model}` : '未配置模型'}
+              {ready && usage && (
+                <span className="ml-1 shrink-0" title={`约 ${Math.round(usage.used / 1000)}k / ${Math.round(usage.window / 1000)}k tokens`}>
+                  · 上下文 {Math.min(99, Math.round((usage.used / usage.window) * 100))}%
+                </span>
+              )}
             </button>
           </div>
         </div>
@@ -269,8 +340,33 @@ export default function ChatPage() {
           ) : (
             <div className="space-y-5">
               {msgs.map((m, i) => (
-                <Message key={m.id} m={m} streaming={running && i === msgs.length - 1} onUndo={(t) => undo(m.id, t)} onRetry={!running && i === msgs.length - 1 && m.error ? retry : undefined} />
+                <Fragment key={m.id}>
+                  <Message m={m} streaming={running && i === msgs.length - 1} onUndo={(t) => undo(m.id, t)} onRetry={!running && i === msgs.length - 1 && m.error ? retry : undefined} />
+                  {chat?.summaryUntil === m.id && i < msgs.length - 1 && (
+                    <div className="flex items-center gap-3 py-1 text-[12px] text-muted">
+                      <span className="h-px flex-1 bg-line" />
+                      <button onClick={() => setShowSummary(true)} className="hover:text-fg">
+                        以上较早的对话已整理为摘要，AI 仍记得要点 · 查看
+                      </button>
+                      <span className="h-px flex-1 bg-line" />
+                    </div>
+                  )}
+                </Fragment>
               ))}
+              {compacting && (
+                <div className="flex items-center gap-2 pl-10 text-[12.5px] text-muted">
+                  <Loader2 className="size-3.5 animate-spin" /> 对话较长，正在整理较早的内容…
+                </div>
+              )}
+              {msgs.length > 80 && !running && (
+                <div className="rounded-xl border border-line bg-surface px-4 py-3 text-[12.5px] text-fg-2">
+                  这个对话已经很长了。较早的内容会自动整理成摘要，不影响使用；如果要聊新话题，
+                  <button onClick={newChat} className="font-medium text-fg underline underline-offset-2">
+                    开个新对话
+                  </button>
+                  会更快、更省 Token。长期有用的信息 AI 会记在「长期记忆」里，新对话也能用。
+                </div>
+              )}
               <AnimatePresence>
                 {pending && (
                   <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="ml-10 rounded-2xl border border-expense/40 bg-expense-soft p-4">
@@ -361,6 +457,10 @@ export default function ChatPage() {
         <div className="mx-auto mt-1.5 max-w-3xl text-center text-[11px] text-muted">对话与账本仅保存在本机 · AI 可能出错，重要操作可一键撤销</div>
       </div>
 
+      <Sheet open={showSummary} onClose={() => setShowSummary(false)} title="较早对话的摘要">
+        <div className="whitespace-pre-wrap rounded-xl bg-surface-2 p-4 text-[13.5px] leading-relaxed text-fg-2">{chat?.summary || '暂无'}</div>
+        <p className="mt-3 text-[12px] text-muted">对话变长时，较早的内容会由 AI 压缩成这份摘要，随后续每次提问一起发送，原始消息仍保留在本机。</p>
+      </Sheet>
       <HistorySheet open={historyOpen} onClose={() => setHistoryOpen(false)} current={chatId} onPick={(id) => { setChatId(id); setHistoryOpen(false) }} onNew={() => { newChat(); setHistoryOpen(false) }} />
     </div>
   )

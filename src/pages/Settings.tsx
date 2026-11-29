@@ -1,12 +1,14 @@
 import clsx from 'clsx'
 import { useEffect, useRef, useState } from 'react'
-import { Check, ChevronRight, Database, Download, Eye, EyeOff, ExternalLink, FileSpreadsheet, KeyRound, Monitor, Moon, Palette, RefreshCw, Shield, Cpu, Sun, Tags, Trash2, Upload, User, Wallet, Zap, Plus, Archive, Code2, BellRing, CalendarPlus, Copy } from 'lucide-react'
+import { Check, ChevronRight, Database, Download, Eye, EyeOff, ExternalLink, FileSpreadsheet, KeyRound, Monitor, Moon, Palette, RefreshCw, Shield, Cpu, Sun, Tags, Trash2, Upload, User, Wallet, Zap, Plus, Archive, Code2, BellRing, CalendarPlus, Copy, Brain, X } from 'lucide-react'
 import { Page, PageHeader } from '../components/Layout'
 import { Badge, Button, Card, CategoryIcon, Field, Input, Segmented, Select, Switch } from '../components/ui'
 import { Sheet, toast, confirmDialog } from '../components/ui/overlay'
 import { useSettings, type Accent } from '../store/settings'
 import { PROVIDERS, getPreset } from '../lib/ai/providers'
 import { listModels, resolveConfig } from '../lib/ai/client'
+import { contextWindow, forget, getMemory, remember, setMemory } from '../lib/ai/memory'
+import { useLiveQuery } from 'dexie-react-hooks'
 import { aiTest } from '../lib/ai/features'
 import { useAccounts, useCategories } from '../lib/hooks'
 import { db, uid, type Category } from '../lib/db'
@@ -38,6 +40,7 @@ export default function Settings() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 [&>*]:min-w-0">
         <div className="space-y-4">
           <AISection />
+          <MemorySection />
         </div>
         <div className="space-y-4">
           <AppearanceSection />
@@ -215,6 +218,16 @@ function AISection() {
           </Field>
         )}
 
+        <Field label="上下文长度" hint={`留空自动：约 ${Math.round(contextWindow({ providerId: p.id, model }) / 1000)}k tokens`}>
+          <Input
+            inputMode="numeric"
+            value={c.contextWindow ? String(c.contextWindow) : ''}
+            onChange={(e) => s.setProvider(p.id, { contextWindow: parseInt(e.target.value.replace(/\D/g, ''), 10) || undefined })}
+            placeholder="例如 64000"
+            className="font-mono text-[13px]"
+          />
+        </Field>
+
         <div className="flex items-center gap-2 pt-1">
           <Button variant="primary" onClick={test} loading={testing}>
             {!testing && <Zap className="size-4" />} 测试连接
@@ -252,6 +265,53 @@ function AISection() {
           隐私：只有当你使用 AI 功能时，相关的账目摘要才会发送给你选择的模型服务商。若遇到「网络请求失败」，通常是该服务商不允许浏览器直连（CORS），可换服务商或使用支持 CORS 的中转 Base URL。
         </div>
       </div>
+    </Section>
+  )
+}
+
+/* ---------------- Long-term memory ---------------- */
+
+function MemorySection() {
+  const list = useLiveQuery(() => getMemory(), [], [] as string[])
+  const [draft, setDraft] = useState('')
+  return (
+    <Section icon={Brain} title="长期记忆" desc="AI 在对话中记下的关于你的信息（如生活费、预算偏好、目标），所有对话共享。也可以手动添加或删除。">
+      {list.length ? (
+        <ul className="space-y-1.5">
+          {list.map((m, i) => (
+            <li key={i} className="group flex items-start gap-2 rounded-xl bg-surface-2 px-3 py-2 text-[13px] leading-relaxed">
+              <span className="min-w-0 flex-1 text-fg-2">{m}</span>
+              <button onClick={() => forget(i)} className="shrink-0 rounded-md p-1 text-muted opacity-60 hover:text-expense group-hover:opacity-100" aria-label="删除这条记忆">
+                <X className="size-3.5" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="rounded-xl bg-surface-2 px-4 py-4 text-center text-[12.5px] text-muted">还没有记忆。和 AI 聊到你的生活费、预算或目标时，它会自动记下。</div>
+      )}
+      <form
+        className="mt-3 flex gap-2"
+        onSubmit={async (e) => {
+          e.preventDefault()
+          if (!draft.trim()) return
+          await remember(draft)
+          setDraft('')
+        }}
+      >
+        <Input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="例如：每月 5 号收到生活费 2000" />
+        <Button type="submit" variant="secondary">
+          添加
+        </Button>
+      </form>
+      {list.length > 0 && (
+        <button
+          onClick={async () => (await confirmDialog({ title: '清空长期记忆？', danger: true, okText: '清空' })) && setMemory([])}
+          className="mt-2 text-[12px] text-muted hover:text-expense"
+        >
+          清空全部
+        </button>
+      )}
     </Section>
   )
 }

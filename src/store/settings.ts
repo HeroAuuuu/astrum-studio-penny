@@ -9,6 +9,8 @@ export interface ProviderConfig {
   baseURL: string
   model: string
   visionModel?: string
+  /** context window override in tokens */
+  contextWindow?: number
 }
 
 export interface Settings {

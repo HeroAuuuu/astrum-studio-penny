@@ -1,6 +1,7 @@
 import { db, getMeta, setMeta, uid, type Debt, type Transaction } from '../db'
 import { createDebt, netByPerson, outstanding, repayDebt } from '../debts'
 import { fullName, parentMapOf, spentFor, withChildren } from '../categories'
+import { forget, remember } from './memory'
 import { dayjs, periodOf, currentPeriodKey, round2 } from '../format'
 import { summarize, periodProgress } from '../stats'
 import { addTxs, deleteTxs, updateTx, type TxDraft } from '../tx'
@@ -167,6 +168,16 @@ export const TOOLS: ToolDef[] = [
       type: 'object',
       properties: { debt_id: { type: 'string' }, person: { type: 'string' }, amount: { type: 'number' } },
     },
+  },
+  {
+    name: 'remember',
+    description: '把关于用户的长期有用信息写入长期记忆（所有对话共享），例如"每月 5 号收到生活费 2000"、"想在寒假前攒 3000"。一句话一条，不要记录单笔账目。',
+    parameters: { type: 'object', properties: { fact: { type: 'string' } }, required: ['fact'] },
+  },
+  {
+    name: 'forget',
+    description: '从长期记忆中删除包含指定关键词的条目。',
+    parameters: { type: 'object', properties: { keyword: { type: 'string' } }, required: ['keyword'] },
   },
   {
     name: 'create_recurring',
@@ -434,6 +445,14 @@ export async function execTool(callId: string, name: string, a: Args, ctx: ToolC
       }
       return { output: { ok: true, done } }
     }
+    case 'remember': {
+      const list = await remember(String(a.fact ?? ''))
+      return { output: { ok: true, total: list.length } }
+    }
+    case 'forget': {
+      const r = await forget(String(a.keyword ?? ''))
+      return { output: { removed: r.removed } }
+    }
     case 'create_recurring': {
       const def = useSettings.getState().defaultAccountId
       await db.recurring.add({
@@ -468,4 +487,6 @@ export const TOOL_LABEL: Record<string, string> = {
   get_debts: '查看借还款',
   add_debt: '记录往来',
   settle_debt: '记录还款',
+  remember: '记住',
+  forget: '忘记',
 }

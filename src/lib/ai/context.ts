@@ -2,6 +2,7 @@ import { db, getMeta, type Category } from '../db'
 import { currentPeriodKey, dayjs, periodOf, round2, today } from '../format'
 import { summarize, periodProgress } from '../stats'
 import { netByPerson } from '../debts'
+import { getMemory } from './memory'
 import { useSettings } from '../../store/settings'
 
 function catTree(cats: Category[], type: Category['type']) {
@@ -53,8 +54,9 @@ export function personaPrompt() {
   return PERSONA[useSettings.getState().aiPersona] ?? PERSONA.buddy
 }
 
-export async function agentSystemPrompt() {
-  const ctx = await buildContext()
+export async function agentSystemPrompt(opts: { summary?: string } = {}) {
+  const [ctx, memory] = await Promise.all([buildContext(), getMemory()])
+  const mem = memory.length ? memory.map((m, i) => `${i + 1}. ${m}`).join('\n') : '（暂无）'
   return `${personaPrompt()}
 
 你运行在一个纯本地的记账网页应用 "Penny" 里，能通过工具直接读写用户的账本（数据存在用户浏览器的 IndexedDB 中）。
@@ -71,5 +73,13 @@ ${ctx}
 - 删除账目必须调用 delete_transactions（应用会弹窗让用户确认）。修改用 update_transaction。
 - 记完账后用一两句话确认，并在有意义时补一句当月预算情况（如"本月还剩 ¥xxx，每天可花 ¥xx"）。
 - 做分析时善用 Markdown：小标题、列表、表格；数字要具体；给出针对学生、可立刻执行的建议（如食堂替代外卖、奶茶频率、学生优惠、二手教材、兼职思路）。
-- 不确定用户意图时简短追问。保持回答紧凑，不要长篇大论。`
+- 不确定用户意图时简短追问。保持回答紧凑，不要长篇大论。
+
+## 对话与记忆
+- 历史消息中「〔本轮已执行：…〕」是你之前实际调用过的工具及结果（含账目 id）。用户说"刚才那笔/上面那几笔"时，优先使用这些 id，必要时再用 query_transactions 核对，不要重复记账。
+- 带「[日期 时间]」前缀的消息来自更早的日子，其中的"今天/昨天"以那条消息的日期为准；当前日期见上方账本上下文。
+- 当用户透露长期有用的信息（生活费金额与到账日、预算偏好、目标、固定习惯、希望的称呼或回答风格）时，调用 remember 记下来；用户要求忘记时调用 forget。不要把一次性的账目记进长期记忆。
+
+## 关于用户的长期记忆（所有对话共享）
+${mem}${opts.summary ? `\n\n## 本次对话较早部分的摘要\n${opts.summary}` : ''}`
 }

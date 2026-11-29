@@ -1,6 +1,6 @@
 // Claude adapter — official Anthropic SDK, running in the browser with the user's own key.
 import Anthropic from '@anthropic-ai/sdk'
-import { AIError, type ResolvedConfig, type RunOptions } from './types'
+import { AIError, STEP_LIMIT_NOTE, type ResolvedConfig, type RunOptions } from './types'
 
 type Msg = Anthropic.Beta.BetaMessageParam
 type Block = Anthropic.Beta.BetaContentBlockParam
@@ -127,6 +127,10 @@ export async function runAnthropic(cfg: ResolvedConfig, o: RunOptions): Promise<
     }
   } catch (e) {
     throw wrapError(e)
+  }
+  if (o.execTool) {
+    finalText += STEP_LIMIT_NOTE
+    o.onEvent?.({ type: 'text', delta: STEP_LIMIT_NOTE })
   }
   return finalText
 }

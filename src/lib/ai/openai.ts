@@ -1,6 +1,7 @@
 // OpenAI-compatible chat completions adapter (DeepSeek / Qwen / GLM / Kimi / Gemini / OpenRouter / Ollama ...)
 // Pure fetch + SSE so it runs entirely in the browser.
-import { AIError, type ResolvedConfig, type RunOptions } from './types'
+import { AIError, STEP_LIMIT_NOTE, type ResolvedConfig, type RunOptions } from './types'
+import { estimateTokens } from './memory'
 
 type OAMsg =
   | { role: 'system' | 'user' | 'assistant'; content: string | unknown[]; tool_calls?: unknown[] }
@@ -62,7 +63,19 @@ export async function runOpenAI(cfg: ResolvedConfig, o: RunOptions): Promise<str
   let finalText = ''
   const maxSteps = o.maxSteps ?? 8
 
+  /** Replace older tool results with a stub when the running conversation outgrows the budget. */
+  const trim = () => {
+    if (!o.maxContextTokens) return
+    const toolIdx = msgs.map((m, i) => (m.role === 'tool' ? i : -1)).filter((i) => i >= 0)
+    for (const i of toolIdx.slice(0, -2)) {
+      if (estimateTokens(JSON.stringify(msgs)) <= o.maxContextTokens) return
+      const m = msgs[i] as { role: 'tool'; tool_call_id: string; content: string }
+      if (m.content.length > 120) msgs[i] = { ...m, content: '{"note":"较早的工具结果已省略以节省上下文，如仍需要请重新查询"}' }
+    }
+  }
+
   for (let step = 0; step < maxSteps; step++) {
+    trim()
     const body: Record<string, unknown> = { model, messages: msgs, stream: true, temperature: cfg.temperature }
     if (tools) body.tools = tools
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
@@ -143,6 +156,10 @@ export async function runOpenAI(cfg: ResolvedConfig, o: RunOptions): Promise<str
       finalText += '\n\n'
       o.onEvent?.({ type: 'text', delta: '\n\n' })
     }
+  }
+  if (o.execTool) {
+    finalText += STEP_LIMIT_NOTE
+    o.onEvent?.({ type: 'text', delta: STEP_LIMIT_NOTE })
   }
   return finalText
 }

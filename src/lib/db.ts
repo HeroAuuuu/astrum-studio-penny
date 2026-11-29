@@ -97,6 +97,10 @@ export interface Chat {
   id: string
   title: string
   messages: ChatMessage[]
+  /** rolling summary of older turns (see lib/ai/memory.ts) */
+  summary?: string
+  /** id of the last message folded into `summary` */
+  summaryUntil?: string
   createdAt: number
   updatedAt: number
 }
