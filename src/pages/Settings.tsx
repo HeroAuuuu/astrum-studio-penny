@@ -19,6 +19,8 @@ import { clearAll, loadDemo } from '../lib/demo'
 import { dayjs, fmt } from '../lib/format'
 import { deleteCloudCopy, disableSync, generateSyncKey, normalizeSyncKey, onSyncState, syncNow } from '../lib/sync'
 import { exportReminderICS, enableNotifications } from '../lib/reminder'
+import { isIOS, isStandalone } from '../lib/install'
+import { InstallGuide } from '../components/InstallGuide'
 
 const ACCENTS: { id: Accent; color: string; name: string }[] = [
   { id: 'ink', color: 'oklch(0.235 0.006 60)', name: '墨' },
@@ -36,7 +38,10 @@ export default function Settings() {
   }, [])
   return (
     <Page>
-      <PageHeader title="设置" sub="所有数据都只保存在这台设备的浏览器中" />
+      <PageHeader title="设置" sub="账本保存在本机；开启同步后会加密备份到云端" />
+      <div className="mb-4 md:hidden">
+        <InstallGuide />
+      </div>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 [&>*]:min-w-0">
         <div className="space-y-4">
           <AISection />
@@ -75,12 +80,12 @@ function Section({ id, icon: Icon, title, children, desc }: { id?: string; icon:
 
 function Row({ label, desc, children }: { label: string; desc?: string; children: React.ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-4 py-2.5">
-      <div className="min-w-0">
+    <div className="flex items-center justify-between gap-3 py-2.5">
+      <div className="min-w-0 flex-1">
         <div className="text-[14px] font-medium">{label}</div>
         {desc && <div className="text-[12px] text-muted">{desc}</div>}
       </div>
-      <div className="shrink-0">{children}</div>
+      <div className="flex min-w-0 max-w-[55%] shrink-0 justify-end">{children}</div>
     </div>
   )
 }
@@ -113,6 +118,15 @@ function AISection() {
       setResult({ ok: true, msg: `连接成功 · ${Math.round(performance.now() - t0)}ms · “${r.trim().slice(0, 20)}”` })
     } catch (e) {
       setResult({ ok: false, msg: (e as Error).message })
+      // a wrong/retired model name is the most common cause: show what the provider actually offers
+      listModels(resolveConfig())
+        .then((list) => {
+          if (list.length && !list.includes(model)) {
+            setModels(list)
+            setResult({ ok: false, msg: `${(e as Error).message}（服务商的模型列表里没有「${model}」，请从下方选择一个）` })
+          }
+        })
+        .catch(() => {})
     } finally {
       setTesting(false)
     }
@@ -187,9 +201,11 @@ function AISection() {
             </div>
           </Field>
         )}
-        <Field label="Base URL" hint={c.baseURL ? <button className="text-accent" onClick={() => s.setProvider(p.id, { baseURL: '' })}>恢复默认</button> : '可填中转地址'}>
-          <Input value={c.baseURL} onChange={(e) => s.setProvider(p.id, { baseURL: e.target.value })} placeholder={p.baseURL || 'https://your-endpoint/v1'} spellCheck={false} className="font-mono text-[13px]" />
-        </Field>
+        {!p.official && (
+          <Field label="接口地址" hint={p.id === 'ollama' ? '默认本机 11434 端口' : 'OpenAI 兼容，通常以 /v1 结尾'}>
+            <Input value={c.baseURL} onChange={(e) => s.setProvider(p.id, { baseURL: e.target.value })} placeholder={p.baseURL || 'https://your-endpoint/v1'} spellCheck={false} className="font-mono text-[13px]" />
+          </Field>
+        )}
         <Field
           label="模型"
           hint={
@@ -198,35 +214,64 @@ function AISection() {
             </button>
           }
         >
-          <Input list={`models-${p.id}`} value={c.model} onChange={(e) => s.setProvider(p.id, { model: e.target.value })} placeholder={p.model || '模型名称'} spellCheck={false} className="font-mono text-[13px]" />
+          {p.models.length > 0 && (
+            <div className="mb-2 flex flex-wrap gap-1.5">
+              {p.models.map((m) => (
+                <button key={m} onClick={() => s.setProvider(p.id, { model: m === p.model ? '' : m })} className={clsx('rounded-full px-2.5 py-1 font-mono text-[11.5px] transition', model === m ? 'bg-fg text-bg' : 'bg-surface-2 text-fg-2 hover:bg-surface-3')}>
+                  {m}
+                  {m === p.model && <span className="ml-1 font-sans opacity-60">推荐</span>}
+                </button>
+              ))}
+            </div>
+          )}
+          <Input list={`models-${p.id}`} value={c.model} onChange={(e) => s.setProvider(p.id, { model: e.target.value })} placeholder={p.model ? `${p.model}（默认）` : '模型名称'} spellCheck={false} className="font-mono text-[13px]" />
           <datalist id={`models-${p.id}`}>
             {allModels.map((m) => (
               <option key={m} value={m} />
             ))}
           </datalist>
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {p.models.map((m) => (
-              <button key={m} onClick={() => s.setProvider(p.id, { model: m })} className={clsx('rounded-full px-2.5 py-1 font-mono text-[11.5px] transition', model === m ? 'bg-fg text-bg' : 'bg-surface-2 text-fg-2 hover:bg-surface-3')}>
-                {m}
-              </button>
-            ))}
-          </div>
+          {models.length > 0 && (
+            <div className="mt-2 max-h-28 overflow-y-auto rounded-xl bg-surface-2 p-2">
+              <div className="mb-1 text-[11.5px] text-muted">服务商当前可用的模型（点选）</div>
+              <div className="flex flex-wrap gap-1">
+                {models.slice(0, 80).map((m) => (
+                  <button key={m} onClick={() => s.setProvider(p.id, { model: m })} className={clsx('rounded-md px-1.5 py-0.5 font-mono text-[11px]', model === m ? 'bg-fg text-bg' : 'text-fg-2 hover:bg-surface')}>
+                    {m}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </Field>
-        {p.protocol === 'openai' && (
-          <Field label="视觉模型" hint="识别截图时使用，留空则用上面的模型">
-            <Input list={`models-${p.id}`} value={c.visionModel ?? ''} onChange={(e) => s.setProvider(p.id, { visionModel: e.target.value })} placeholder={p.visionModel ?? '例如 qwen-vl-plus'} spellCheck={false} className="font-mono text-[13px]" />
-          </Field>
-        )}
 
-        <Field label="上下文长度" hint={`留空自动：约 ${Math.round(contextWindow({ providerId: p.id, model }) / 1000)}k tokens`}>
-          <Input
-            inputMode="numeric"
-            value={c.contextWindow ? String(c.contextWindow) : ''}
-            onChange={(e) => s.setProvider(p.id, { contextWindow: parseInt(e.target.value.replace(/\D/g, ''), 10) || undefined })}
-            placeholder="例如 64000"
-            className="font-mono text-[13px]"
-          />
-        </Field>
+        <details className="group rounded-xl border border-line px-3.5 py-2.5">
+          <summary className="flex cursor-pointer list-none items-center justify-between text-[13.5px] font-medium text-fg-2">
+            高级设置
+            <ChevronRight className="size-4 text-muted transition group-open:rotate-90" />
+          </summary>
+          <div className="mt-3 space-y-3.5 pb-1">
+            {p.official && (
+              <Field label="接口地址" hint={c.baseURL ? <button className="text-accent" onClick={() => s.setProvider(p.id, { baseURL: '' })}>恢复官方地址</button> : '已预设官方地址，用中转时再改'}>
+                <Input value={c.baseURL} onChange={(e) => s.setProvider(p.id, { baseURL: e.target.value })} placeholder={p.baseURL} spellCheck={false} className="font-mono text-[13px]" />
+              </Field>
+            )}
+            {p.protocol === 'openai' && (
+              <Field label="识图模型" hint="识别截图时使用，留空用预设">
+                <Input list={`models-${p.id}`} value={c.visionModel ?? ''} onChange={(e) => s.setProvider(p.id, { visionModel: e.target.value || undefined })} placeholder={p.visionModel ?? '留空则使用上面的模型'} spellCheck={false} className="font-mono text-[13px]" />
+              </Field>
+            )}
+            <Field label="上下文长度（tokens）" hint={`留空自动：约 ${Math.round(contextWindow({ providerId: p.id, model }) / 1000)}k`}>
+              <Input
+                inputMode="numeric"
+                value={c.contextWindow ? String(c.contextWindow) : ''}
+                onChange={(e) => s.setProvider(p.id, { contextWindow: parseInt(e.target.value.replace(/\D/g, ''), 10) || undefined })}
+                placeholder="例如 64000"
+                className="font-mono text-[13px]"
+              />
+            </Field>
+            <p className="text-[11.5px] leading-relaxed text-muted">对话会携带历史记录，上下文越长越贵。默认按 128k 以内组织历史，较早的内容会自动整理成摘要。</p>
+          </div>
+        </details>
 
         <div className="flex items-center gap-2 pt-1">
           <Button variant="primary" onClick={test} loading={testing}>
@@ -383,7 +428,7 @@ function ReminderSection() {
   return (
     <Section id="reminder" icon={BellRing} title="记账提醒" desc="养成每天记一笔的习惯。">
       <Row label="提醒时间" desc="每天这个时间提醒你">
-        <Input type="time" value={s.reminderTime} onChange={(e) => e.target.value && s.set({ reminderTime: e.target.value })} className="h-9 w-32 text-[14px]" />
+        <Input type="time" value={s.reminderTime} onChange={(e) => e.target.value && s.set({ reminderTime: e.target.value })} className="h-9 w-[96px] px-3 text-center text-[14px]" />
       </Row>
       <div className="mt-2 space-y-2">
         <div className="rounded-xl border border-line p-3.5">
@@ -406,7 +451,7 @@ function ReminderSection() {
             {perm === 'granted' ? (
               <Switch checked={s.reminderOn} onChange={(v) => s.set({ reminderOn: v })} label="网页通知" />
             ) : perm === 'unsupported' ? (
-              <span className="shrink-0 text-[12px] text-muted">不支持</span>
+              <span className="max-w-[9rem] shrink-0 text-right text-[12px] leading-snug text-muted">{isIOS() && !isStandalone() ? 'iPhone 需先添加到主屏幕，从主屏幕打开后可开启' : '当前浏览器不支持'}</span>
             ) : (
               <Button
                 size="sm"

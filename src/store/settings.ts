@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { OLD_DEFAULT_URLS, RETIRED_MODELS } from '../lib/ai/providers'
 
 export type Theme = 'light' | 'dark' | 'system'
 export type Accent = 'ink' | 'forest' | 'navy' | 'brick' | 'ochre' | 'plum'
@@ -69,10 +70,18 @@ export const useSettings = create<Settings>()(
     }),
     {
       name: 'penny-settings',
-      version: 2,
+      version: 3,
       migrate: (state, version) => {
         const s = state as Partial<Settings>
         if (version < 2) s.accent = 'ink'
+        if (version < 3) {
+          // providers retired some models; fall back to the current preset defaults
+          for (const c of Object.values(s.providers ?? {})) {
+            if (RETIRED_MODELS.has(c.model)) c.model = ''
+            if (c.visionModel && RETIRED_MODELS.has(c.visionModel)) c.visionModel = undefined
+            if (OLD_DEFAULT_URLS.has(c.baseURL)) c.baseURL = ''
+          }
+        }
         return s as Settings
       },
     },

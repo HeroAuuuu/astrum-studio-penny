@@ -24,6 +24,8 @@ import { aiInsights, type Insight } from '../lib/ai/features'
 import { loadDemo } from '../lib/demo'
 import { getMeta, setMeta } from '../lib/db'
 import { exportBackup } from '../lib/io'
+import { isMobile, isStandalone } from '../lib/install'
+import { InstallGuide } from '../components/InstallGuide'
 import { useLiveQuery } from 'dexie-react-hooks'
 
 function greet() {
@@ -157,6 +159,7 @@ export default function Dashboard() {
             </div>
           </div>
 
+          <InstallNudge />
           <BackupNudge count={count} />
 
           {/* AI quick bar + insights */}
@@ -266,6 +269,36 @@ export default function Dashboard() {
         </div>
       )}
     </Page>
+  )
+}
+
+/** One-time hint on phones that Penny can live on the home screen. */
+function InstallNudge() {
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return localStorage.getItem('penny-install-hint') === '1'
+    } catch {
+      return false
+    }
+  })
+  if (hidden || !isMobile() || isStandalone()) return null
+  return (
+    <div className="lg:col-span-12">
+      <InstallGuide compact />
+      <button
+        onClick={() => {
+          setHidden(true)
+          try {
+            localStorage.setItem('penny-install-hint', '1')
+          } catch {
+            /* noop */
+          }
+        }}
+        className="mt-1 w-full rounded-lg py-1 text-right text-[12px] text-muted hover:text-fg"
+      >
+        不再提示
+      </button>
+    </div>
   )
 }
 

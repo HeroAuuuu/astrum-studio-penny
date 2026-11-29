@@ -14,6 +14,7 @@ import { ensureSeed } from './lib/defaults'
 import { runRecurring } from './lib/tx'
 import { checkReminder } from './lib/reminder'
 import { startAutoSync } from './lib/sync'
+import { listenForInstall } from './lib/install'
 import { applyTheme, useSettings } from './store/settings'
 import { useUI } from './store/ui'
 
@@ -77,6 +78,7 @@ export default function App() {
   }, [theme, accent])
 
   useEffect(() => {
+    listenForInstall()
     let stopSync: (() => void) | undefined
     ensureSeed()
       .then(() => (stopSync = startAutoSync()))

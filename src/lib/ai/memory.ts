@@ -22,15 +22,21 @@ export function estimateTokens(s: string) {
   return Math.ceil(cjk * 1.1 + (s.length - cjk) / 3.5) + 4
 }
 
+/**
+ * History budget per provider. Several current models accept 256K–1M tokens, but every
+ * request re-sends the history, so the default stays at 128K to keep costs sane;
+ * raise it under 高级设置 if you want.
+ */
 const PROVIDER_WINDOW: Record<string, number> = {
-  deepseek: 64_000,
+  deepseek: 128_000,
   qwen: 128_000,
   zhipu: 128_000,
-  siliconflow: 32_000,
-  moonshot: 8_000,
-  anthropic: 200_000,
+  doubao: 128_000,
+  siliconflow: 64_000,
+  moonshot: 128_000,
+  anthropic: 128_000,
   openai: 128_000,
-  gemini: 200_000,
+  gemini: 128_000,
   openrouter: 64_000,
   ollama: 8_000,
   custom: 32_000,
