@@ -12,6 +12,8 @@ import Dashboard from './pages/Dashboard'
 import Bills from './pages/Bills'
 import { ensureSeed } from './lib/defaults'
 import { runRecurring } from './lib/tx'
+import { checkReminder } from './lib/reminder'
+import { startAutoSync } from './lib/sync'
 import { applyTheme, useSettings } from './store/settings'
 import { useUI } from './store/ui'
 
@@ -75,16 +77,24 @@ export default function App() {
   }, [theme, accent])
 
   useEffect(() => {
+    let stopSync: (() => void) | undefined
     ensureSeed()
+      .then(() => (stopSync = startAutoSync()))
       .then(runRecurring)
       .then((n) => n && toast.info(`已自动记入 ${n} 笔周期账目`))
       .catch(console.error)
     navigator.storage?.persist?.().catch(() => {})
+    checkReminder().catch(() => {})
+    const timer = setInterval(() => checkReminder().catch(() => {}), 60_000)
     const update = registerSW({
       onNeedRefresh() {
         toast.info('发现新版本', { label: '刷新', run: () => update(true) })
       },
     })
+    return () => {
+      clearInterval(timer)
+      stopSync?.()
+    }
   }, [])
 
   return (

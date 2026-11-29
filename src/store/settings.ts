@@ -26,6 +26,11 @@ export interface Settings {
   aiPersona: 'buddy' | 'pro' | 'strict'
   aiAutoCategory: boolean
   onboarded: boolean
+  reminderOn: boolean
+  syncKey: string
+  syncLastAt: number
+  syncVersion: number
+  reminderTime: string
   set: (patch: Partial<Omit<Settings, 'set' | 'setProvider'>>) => void
   setProvider: (id: string, patch: Partial<ProviderConfig>) => void
 }
@@ -46,6 +51,11 @@ export const useSettings = create<Settings>()(
       aiPersona: 'buddy',
       aiAutoCategory: true,
       onboarded: false,
+      reminderOn: false,
+      syncKey: '',
+      syncLastAt: 0,
+      syncVersion: 0,
+      reminderTime: '21:30',
       set: (patch) => set(patch),
       setProvider: (id, patch) =>
         set((s) => ({
