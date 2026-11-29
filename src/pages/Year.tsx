@@ -10,6 +10,7 @@ import { Page, PageHeader } from '../components/Layout'
 import { Button, Card, CardTitle, CategoryIcon, Empty } from '../components/ui'
 import { toast } from '../components/ui/overlay'
 import { TrendBars } from '../components/charts'
+import { ShareCardButton } from '../components/ShareCardButton'
 import { db, type Transaction } from '../lib/db'
 import { useCategoryMap } from '../lib/hooks'
 import { dayjs, fmt, round2, today } from '../lib/format'
@@ -114,7 +115,40 @@ export default function Year() {
 
   return (
     <Page>
-      <PageHeader title="年度报告" sub={year === dayjs().year() ? `截至 ${dayjs().format('M月D日')}` : `${year} 全年`} right={switcher} />
+      <PageHeader
+        title="年度报告"
+        sub={year === dayjs().year() ? `截至 ${dayjs().format('M月D日')}` : `${year} 全年`}
+        right={
+          <>
+            <ShareCardButton
+              filename={`penny-${year}-annual.png`}
+              className="max-sm:px-2.5"
+              getData={() =>
+                a && a.s.count
+                  ? {
+                      eyebrow: `${year} 年度账单`,
+                      headline: year === dayjs().year() ? `今年到 ${dayjs().format('M月D日')}，你一共花了` : '这一年，你一共花了',
+                      total: fmt(a.s.expense),
+                      stats: [
+                        { label: '收入', value: fmt(a.s.income) },
+                        { label: '结余', value: fmt(a.s.balance, { sign: true }) },
+                        { label: '记账天数', value: `${a.recordedDays} 天` },
+                      ],
+                      categories: a.s.byCategory.slice(0, 5).map((r) => ({ name: cmap.get(r.id)?.name ?? '其他', amount: fmt(r.amount), share: a.s.expense ? r.amount / a.s.expense : 0, color: cmap.get(r.id)?.color ?? '#a8a29e' })),
+                      facts: [
+                        { label: '奶茶咖啡', value: `${a.drink.n} 杯` },
+                        { label: '外卖', value: `${a.takeout.n} 单` },
+                        { label: '零消费日', value: `${a.noSpend} 天` },
+                        { label: '最常买的', value: a.frequent[0]?.[0] ?? '—' },
+                      ],
+                    }
+                  : null
+              }
+            />
+            {switcher}
+          </>
+        }
+      />
       {!a ? (
         <div className="shimmer h-64 rounded-2xl" />
       ) : a.s.count === 0 ? (

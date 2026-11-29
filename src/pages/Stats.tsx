@@ -11,6 +11,7 @@ import { Button, Card, CardTitle, CategoryIcon, Empty, Segmented } from '../comp
 import { toast } from '../components/ui/overlay'
 import { CalendarHeat, CategoryDonut, DailyBars, TrendBars } from '../components/charts'
 import { TxRow } from '../components/TxList'
+import { ShareCardButton } from '../components/ShareCardButton'
 import { db, type Transaction } from '../lib/db'
 import { useCategoryMap, usePeriod, useRangeTx } from '../lib/hooks'
 import { currentPeriodKey, dayjs, fmt, periodOf, round2, shiftPeriod } from '../lib/format'
@@ -59,6 +60,32 @@ export default function Stats() {
             <Button variant="secondary" size="sm" className="max-sm:hidden" onClick={() => nav('/year')}>
               年度报告
             </Button>
+            <ShareCardButton
+              label=""
+              className="px-2.5"
+              filename={`penny-${key}.png`}
+              getData={() =>
+                s.count
+                  ? {
+                      eyebrow: `${p.label} 账单`,
+                      headline: '这个月，你一共花了',
+                      total: fmt(s.expense),
+                      stats: [
+                        { label: '收入', value: fmt(s.income) },
+                        { label: '结余', value: fmt(s.balance, { sign: true }) },
+                        { label: '日均', value: fmt(round2(s.expense / days)) },
+                      ],
+                      categories: s.byCategory.slice(0, 5).map((r) => ({ name: cmap.get(r.id)?.name ?? '其他', amount: fmt(r.amount), share: s.expense ? r.amount / s.expense : 0, color: cmap.get(r.id)?.color ?? '#a8a29e' })),
+                      facts: [
+                        { label: '记账笔数', value: `${s.count} 笔` },
+                        { label: '有消费的天数', value: `${activeDays} 天` },
+                        { label: '最大一笔', value: s.biggest ? fmt(s.biggest.amount) : '—' },
+                        { label: '最大一笔是', value: s.biggest ? s.biggest.note || cmap.get(s.biggest.categoryId)?.name || '—' : '—' },
+                      ],
+                    }
+                  : null
+              }
+            />
             <MonthSwitcher value={key} onChange={(k) => { setKey(k); setDay(undefined) }} />
           </>
         } />
