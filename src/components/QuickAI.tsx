@@ -1,0 +1,267 @@
+import clsx from 'clsx'
+import { AnimatePresence, motion } from 'motion/react'
+import { useEffect, useRef, useState } from 'react'
+import { ImagePlus, Sparkles, Trash2, X, Check, Wand2, Zap } from 'lucide-react'
+import { Sheet, toast } from './ui/overlay'
+import { Button, CategoryIcon } from './ui'
+import { useUI } from '../store/ui'
+import { useCategoryMap, useAccountMap, useCategories } from '../lib/hooks'
+import { addTxs, buildHistory, localParse, type TxDraft } from '../lib/tx'
+import { aiParseImages, aiParseText } from '../lib/ai/features'
+import { aiReady } from '../lib/ai/client'
+import { fileToDataURL } from '../lib/io'
+import { fmt, relDate } from '../lib/format'
+import { db } from '../lib/db'
+import { useSettings } from '../store/settings'
+
+const EXAMPLES = ['早饭 6 午饭食堂 14 奶茶 16', '昨天和室友吃火锅 AA 了 68', '收到生活费 2000', '打车去高铁站 32，买了本教材 45', '校园卡充值 100']
+
+export function QuickAI() {
+  const { quick, closeQuick } = useUI()
+  const [text, setText] = useState('')
+  const [images, setImages] = useState<string[]>([])
+  const [drafts, setDrafts] = useState<TxDraft[] | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [mode, setMode] = useState<'ai' | 'local'>('ai')
+  const fileRef = useRef<HTMLInputElement>(null)
+  const abort = useRef<AbortController>(undefined)
+  const cats = useCategories()
+  const cmap = useCategoryMap()
+  const amap = useAccountMap()
+  const defaultAccountId = useSettings((s) => s.defaultAccountId)
+  // re-render when AI config changes
+  useSettings((s) => s.providers)
+  const ready = aiReady()
+
+  useEffect(() => {
+    if (quick.open) {
+      setText(quick.text ?? '')
+      setImages(quick.images ?? [])
+      setDrafts(null)
+      if (quick.images?.length || quick.text) setTimeout(() => run(quick.text ?? '', quick.images ?? []), 50)
+    } else abort.current?.abort()
+  }, [quick.open]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function addFiles(files: FileList | File[]) {
+    const list = [...files].filter((f) => f.type.startsWith('image/')).slice(0, 6)
+    const urls = await Promise.all(list.map((f) => fileToDataURL(f)))
+    setImages((s) => [...s, ...urls].slice(0, 6))
+  }
+
+  async function run(t = text, imgs = images) {
+    if (!t.trim() && !imgs.length) return
+    if (!ready || (!imgs.length && mode === 'local')) {
+      if (imgs.length) {
+        toast.error('识图需要先配置 AI')
+        return
+      }
+      const r = localParse(t, cats, await buildHistory()).map((d) => ({ ...d, accountId: d.accountId ?? defaultAccountId }))
+      setMode('local')
+      setDrafts(r)
+      if (!r.length) toast.error('没识别出金额，换个说法试试')
+      return
+    }
+    abort.current?.abort()
+    abort.current = new AbortController()
+    setLoading(true)
+    try {
+      const r = imgs.length ? await aiParseImages(imgs, t, abort.current.signal) : await aiParseText(t, abort.current.signal)
+      setDrafts(r)
+      if (!r.length) toast.info('没有识别到账目')
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') return
+      toast.error((e as Error).message)
+      if (!imgs.length) {
+        setDrafts(localParse(t, cats, await buildHistory()).map((d) => ({ ...d, accountId: d.accountId ?? defaultAccountId })))
+        setMode('local')
+      }
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function commit() {
+    if (!drafts?.length) return
+    const txs = await addTxs(drafts.map((d) => ({ ...d, source: images.length ? 'image' : 'ai' })), { accountId: defaultAccountId })
+    toast.success(`已记 ${txs.length} 笔`, { label: '撤销', run: () => db.transactions.bulkDelete(txs.map((t) => t.id)) })
+    closeQuick()
+  }
+
+  const update = (i: number, patch: Partial<TxDraft>) => setDrafts((d) => d!.map((x, j) => (j === i ? { ...x, ...patch } : x)))
+  const total = drafts?.reduce((s, d) => s + (d.type === 'income' ? d.amount : d.type === 'expense' ? -d.amount : 0), 0) ?? 0
+
+  return (
+    <Sheet
+      open={quick.open}
+      onClose={closeQuick}
+      wide
+      title={
+        <span className="flex items-center gap-2">
+          <span className="ai-orb flex size-7 items-center justify-center rounded-full">
+            <Sparkles className="size-4 text-white" />
+          </span>
+          AI 记账
+        </span>
+      }
+    >
+      <div
+        className="relative rounded-3xl border border-line bg-surface-2 p-1.5 transition focus-within:border-accent focus-within:ring-4 focus-within:ring-accent-soft"
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault()
+          addFiles(e.dataTransfer.files)
+        }}
+      >
+        <textarea
+          autoFocus
+          rows={3}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onPaste={(e) => {
+            const files = [...e.clipboardData.files]
+            if (files.length) {
+              e.preventDefault()
+              addFiles(files)
+            }
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault()
+              run()
+            }
+          }}
+          placeholder={'一句话记多笔：早饭6 午饭14 奶茶16\n也可以粘贴/拖入 支付截图、账单截图、小票'}
+          className="w-full resize-none bg-transparent px-2.5 py-2 text-[15px] leading-relaxed outline-none placeholder:text-muted"
+        />
+        {images.length > 0 && (
+          <div className="flex gap-2 overflow-x-auto px-2 pb-2">
+            {images.map((src, i) => (
+              <div key={i} className="relative shrink-0">
+                <img src={src} className="size-16 rounded-xl border border-line object-cover" alt="" />
+                <button onClick={() => setImages((s) => s.filter((_, j) => j !== i))} className="absolute -right-1.5 -top-1.5 flex size-5 items-center justify-center rounded-full bg-fg text-bg">
+                  <X className="size-3" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="flex items-center justify-between gap-2 px-1.5 pb-1">
+          <div className="flex items-center gap-1">
+            <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => e.target.files && addFiles(e.target.files)} />
+            <Button variant="ghost" size="sm" onClick={() => fileRef.current?.click()}>
+              <ImagePlus className="size-4" /> 截图识别
+            </Button>
+            {ready && (
+              <button
+                onClick={() => setMode((m) => (m === 'ai' ? 'local' : 'ai'))}
+                className={clsx('flex h-8 items-center gap-1 rounded-xl px-2.5 text-[12px] font-medium transition', mode === 'ai' ? 'bg-accent-soft text-accent' : 'bg-surface-3 text-fg-2')}
+                title="本地模式无需联网，规则解析"
+              >
+                {mode === 'ai' ? <Wand2 className="size-3.5" /> : <Zap className="size-3.5" />}
+                {mode === 'ai' ? 'AI 解析' : '本地极速'}
+              </button>
+            )}
+          </div>
+          <Button variant="primary" size="sm" loading={loading} onClick={() => run()} disabled={!text.trim() && !images.length}>
+            {!loading && <Sparkles className="size-4" />} 识别
+          </Button>
+        </div>
+      </div>
+
+      {!ready && (
+        <div className="mt-3 rounded-2xl bg-accent-soft px-3.5 py-2.5 text-[12.5px] text-accent">
+          未配置 AI，正在使用本地规则解析。去「设置 → AI 模型」填入 Key 可解锁截图识别与更聪明的理解。
+        </div>
+      )}
+
+      {loading && (
+        <div className="mt-4 space-y-2">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="shimmer h-[60px] rounded-2xl" style={{ animationDelay: `${i * 0.15}s` }} />
+          ))}
+          <div className="pt-1 text-center text-[12px] text-muted">{images.length ? '正在看图，识别每一笔交易…' : '正在理解你的描述…'}</div>
+        </div>
+      )}
+
+      {!loading && drafts === null && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          {EXAMPLES.map((e) => (
+            <button
+              key={e}
+              onClick={() => {
+                setText(e)
+                run(e, [])
+              }}
+              className="rounded-full border border-line bg-surface px-3 py-1.5 text-[12.5px] text-fg-2 transition hover:border-accent hover:text-accent"
+            >
+              {e}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {!loading && drafts && drafts.length > 0 && (
+        <div className="mt-4">
+          <div className="mb-2 flex items-center justify-between text-[13px] text-muted">
+            <span>识别到 {drafts.length} 笔，可点击修改</span>
+            <span className="num">合计 {fmt(total, { sign: true })}</span>
+          </div>
+          <div className="space-y-2">
+            <AnimatePresence initial>
+              {drafts.map((d, i) => {
+                const c = d.categoryId ? cmap.get(d.categoryId) : undefined
+                const opts = cats.filter((x) => x.type === (d.type === 'income' ? 'income' : 'expense'))
+                return (
+                  <motion.div
+                    key={i}
+                    layout
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0, transition: { delay: i * 0.05 } }}
+                    exit={{ opacity: 0, x: -20 }}
+                    className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-2.5"
+                  >
+                    <label className="relative cursor-pointer">
+                      <CategoryIcon icon={c?.icon ?? 'ArrowRightLeft'} color={c?.color} />
+                      {d.type !== 'transfer' && (
+                        <select value={d.categoryId} onChange={(e) => update(i, { categoryId: e.target.value })} className="absolute inset-0 cursor-pointer opacity-0">
+                          {opts.map((o) => (
+                            <option key={o.id} value={o.id}>
+                              {o.name}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </label>
+                    <div className="min-w-0 flex-1">
+                      <input value={d.note ?? ''} onChange={(e) => update(i, { note: e.target.value })} className="w-full truncate bg-transparent text-[14px] font-medium outline-none" />
+                      <div className="flex items-center gap-1.5 text-[12px] text-muted">
+                        <span>{d.type === 'transfer' ? '转账' : c?.name ?? '其他'}</span>·<span>{relDate(d.date!)}</span>·<span>{amap.get(d.accountId ?? defaultAccountId)?.name}</span>
+                      </div>
+                    </div>
+                    <div className="flex items-center">
+                      <span className={clsx('text-[15px] font-semibold', d.type === 'income' ? 'text-income' : 'text-fg')}>{d.type === 'income' ? '+' : d.type === 'expense' ? '-' : ''}¥</span>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        value={d.amount}
+                        onChange={(e) => update(i, { amount: parseFloat(e.target.value) || 0 })}
+                        style={{ width: `${Math.max(String(d.amount).length, 1) + 0.5}ch` }}
+                        className={clsx('num bg-transparent text-left text-[15px] font-semibold outline-none', d.type === 'income' ? 'text-income' : 'text-fg')}
+                      />
+                    </div>
+                    <button onClick={() => setDrafts((s) => s!.filter((_, j) => j !== i))} className="flex size-8 shrink-0 items-center justify-center rounded-xl text-muted hover:bg-surface-2 hover:text-expense" aria-label="移除">
+                      <Trash2 className="size-4" />
+                    </button>
+                  </motion.div>
+                )
+              })}
+            </AnimatePresence>
+          </div>
+          <Button variant="primary" size="lg" className="mt-4 w-full" onClick={commit}>
+            <Check className="size-5" /> 全部记下（{drafts.length} 笔）
+          </Button>
+        </div>
+      )}
+    </Sheet>
+  )
+}

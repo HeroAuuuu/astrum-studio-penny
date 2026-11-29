@@ -1,0 +1,609 @@
+import clsx from 'clsx'
+import { useEffect, useRef, useState } from 'react'
+import { Check, ChevronRight, Database, Download, Eye, EyeOff, ExternalLink, FileSpreadsheet, KeyRound, Monitor, Moon, Palette, RefreshCw, Shield, Sparkles, Sun, Tags, Trash2, Upload, User, Wallet, Zap, Plus, Archive, Code2 } from 'lucide-react'
+import { Page, PageHeader } from '../components/Layout'
+import { Badge, Button, Card, CategoryIcon, Field, Input, Segmented, Select, Switch } from '../components/ui'
+import { Sheet, toast, confirmDialog } from '../components/ui/overlay'
+import { useSettings, type Accent } from '../store/settings'
+import { PROVIDERS, getPreset } from '../lib/ai/providers'
+import { listModels, resolveConfig } from '../lib/ai/client'
+import { aiTest } from '../lib/ai/features'
+import { useAccounts, useCategories } from '../lib/hooks'
+import { db, uid, type Category } from '../lib/db'
+import { ICON_NAMES, PALETTE } from '../lib/icons'
+import { exportBackup, exportCSV, importBackup, parseBillFile, dedupe } from '../lib/io'
+import { addTxs, buildHistory, type TxDraft } from '../lib/tx'
+import { clearAll, loadDemo } from '../lib/demo'
+import { fmt } from '../lib/format'
+
+const ACCENTS: { id: Accent; color: string; name: string }[] = [
+  { id: 'violet', color: 'oklch(0.58 0.2 285)', name: '星紫' },
+  { id: 'blue', color: 'oklch(0.58 0.18 255)', name: '海蓝' },
+  { id: 'teal', color: 'oklch(0.58 0.13 190)', name: '青碧' },
+  { id: 'green', color: 'oklch(0.58 0.16 150)', name: '薄荷' },
+  { id: 'orange', color: 'oklch(0.62 0.18 50)', name: '橘子' },
+  { id: 'pink', color: 'oklch(0.6 0.19 350)', name: '樱粉' },
+]
+
+export default function Settings() {
+  useEffect(() => {
+    const id = location.hash.slice(1)
+    if (id) setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80)
+  }, [])
+  return (
+    <Page>
+      <PageHeader title="设置" sub="所有数据都只保存在这台设备的浏览器中" />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 [&>*]:min-w-0">
+        <div className="space-y-4">
+          <AISection />
+        </div>
+        <div className="space-y-4">
+          <AppearanceSection />
+          <GeneralSection />
+          <ManageSection />
+          <DataSection />
+          <About />
+        </div>
+      </div>
+    </Page>
+  )
+}
+
+function Section({ id, icon: Icon, title, children, desc }: { id?: string; icon: typeof User; title: string; desc?: string; children: React.ReactNode }) {
+  return (
+    <Card id={id} className="scroll-mt-24 p-5">
+      <div className="mb-4 flex items-start gap-3">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
+          <Icon className="size-[18px]" />
+        </span>
+        <div>
+          <h2 className="text-[16px] font-semibold tracking-tight">{title}</h2>
+          {desc && <p className="mt-0.5 text-[12.5px] leading-relaxed text-muted">{desc}</p>}
+        </div>
+      </div>
+      {children}
+    </Card>
+  )
+}
+
+function Row({ label, desc, children }: { label: string; desc?: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-4 py-2.5">
+      <div className="min-w-0">
+        <div className="text-[14px] font-medium">{label}</div>
+        {desc && <div className="text-[12px] text-muted">{desc}</div>}
+      </div>
+      <div className="shrink-0">{children}</div>
+    </div>
+  )
+}
+
+/* ---------------- AI ---------------- */
+
+function AISection() {
+  const s = useSettings()
+  const p = getPreset(s.aiProvider)
+  const c = s.providers[p.id] ?? { apiKey: '', baseURL: '', model: '' }
+  const [show, setShow] = useState(false)
+  const [testing, setTesting] = useState(false)
+  const [models, setModels] = useState<string[]>([])
+  const [loadingModels, setLoadingModels] = useState(false)
+  const [result, setResult] = useState<{ ok: boolean; msg: string } | null>(null)
+  useEffect(() => {
+    setModels([])
+    setResult(null)
+  }, [p.id])
+
+  const model = c.model || p.model
+  const allModels = [...new Set([...p.models, ...models])]
+
+  async function test() {
+    setTesting(true)
+    setResult(null)
+    const t0 = performance.now()
+    try {
+      const r = await aiTest()
+      setResult({ ok: true, msg: `连接成功 · ${Math.round(performance.now() - t0)}ms · “${r.trim().slice(0, 20)}”` })
+    } catch (e) {
+      setResult({ ok: false, msg: (e as Error).message })
+    } finally {
+      setTesting(false)
+    }
+  }
+
+  async function fetchModels() {
+    setLoadingModels(true)
+    try {
+      const list = await listModels(resolveConfig())
+      setModels(list)
+      toast.success(`获取到 ${list.length} 个模型`)
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setLoadingModels(false)
+    }
+  }
+
+  return (
+    <Section id="ai" icon={Sparkles} title="AI 模型" desc="自带 Key（BYOK）。Key 只存在本机浏览器，请求从你的浏览器直接发往模型服务商，不经过任何中转服务器。">
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+        {PROVIDERS.map((x) => {
+          const configured = !!s.providers[x.id]?.apiKey || (!x.needsKey && !!s.providers[x.id])
+          return (
+            <button
+              key={x.id}
+              onClick={() => s.set({ aiProvider: x.id })}
+              className={clsx(
+                'relative flex h-[58px] flex-col items-center justify-center rounded-2xl border px-1 text-center text-[13px] font-medium transition',
+                s.aiProvider === x.id ? 'border-accent bg-accent-soft text-accent' : 'border-line bg-surface-2/50 text-fg-2 hover:border-line-strong',
+              )}
+            >
+              {x.name}
+              <span className="text-[10.5px] font-normal text-muted">{x.protocol === 'anthropic' ? 'Anthropic' : x.vision ? '支持识图' : '文本'}</span>
+              {configured && <span className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-income" />}
+            </button>
+          )
+        })}
+      </div>
+
+      {p.note && <div className="mt-3 rounded-2xl bg-surface-2 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-fg-2">{p.note}</div>}
+
+      <div className="mt-4 space-y-3.5">
+        {(p.needsKey || p.id === 'custom') && (
+          <Field
+            label={
+              <span className="flex items-center gap-1.5">
+                <KeyRound className="size-3.5" /> API Key
+              </span>
+            }
+            hint={
+              p.keyUrl && (
+                <a href={p.keyUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-accent">
+                  获取 Key <ExternalLink className="size-3" />
+                </a>
+              )
+            }
+          >
+            <div className="relative">
+              <Input
+                type={show ? 'text' : 'password'}
+                value={c.apiKey}
+                onChange={(e) => s.setProvider(p.id, { apiKey: e.target.value })}
+                placeholder={p.protocol === 'anthropic' ? 'sk-ant-…' : 'sk-…'}
+                autoComplete="off"
+                spellCheck={false}
+                className="pr-11 font-mono text-[13px]"
+              />
+              <button onClick={() => setShow((v) => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted" aria-label="显示 Key">
+                {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+              </button>
+            </div>
+          </Field>
+        )}
+        <Field label="Base URL" hint={c.baseURL ? <button className="text-accent" onClick={() => s.setProvider(p.id, { baseURL: '' })}>恢复默认</button> : '可填中转地址'}>
+          <Input value={c.baseURL} onChange={(e) => s.setProvider(p.id, { baseURL: e.target.value })} placeholder={p.baseURL || 'https://your-endpoint/v1'} spellCheck={false} className="font-mono text-[13px]" />
+        </Field>
+        <Field
+          label="模型"
+          hint={
+            <button onClick={fetchModels} disabled={loadingModels} className="inline-flex items-center gap-1 text-accent disabled:opacity-50">
+              <RefreshCw className={clsx('size-3', loadingModels && 'animate-spin')} /> 获取模型列表
+            </button>
+          }
+        >
+          <Input list={`models-${p.id}`} value={c.model} onChange={(e) => s.setProvider(p.id, { model: e.target.value })} placeholder={p.model || '模型名称'} spellCheck={false} className="font-mono text-[13px]" />
+          <datalist id={`models-${p.id}`}>
+            {allModels.map((m) => (
+              <option key={m} value={m} />
+            ))}
+          </datalist>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {p.models.map((m) => (
+              <button key={m} onClick={() => s.setProvider(p.id, { model: m })} className={clsx('rounded-full px-2.5 py-1 font-mono text-[11.5px] transition', model === m ? 'bg-accent text-accent-fg' : 'bg-surface-2 text-fg-2 hover:bg-surface-3')}>
+                {m}
+              </button>
+            ))}
+          </div>
+        </Field>
+        {p.protocol === 'openai' && (
+          <Field label="视觉模型" hint="识别截图时使用，留空则用上面的模型">
+            <Input list={`models-${p.id}`} value={c.visionModel ?? ''} onChange={(e) => s.setProvider(p.id, { visionModel: e.target.value })} placeholder={p.visionModel ?? '例如 qwen-vl-plus'} spellCheck={false} className="font-mono text-[13px]" />
+          </Field>
+        )}
+
+        <div className="flex items-center gap-2 pt-1">
+          <Button variant="primary" onClick={test} loading={testing}>
+            {!testing && <Zap className="size-4" />} 测试连接
+          </Button>
+          {result && <span className={clsx('min-w-0 flex-1 text-[12.5px] leading-snug', result.ok ? 'text-income' : 'text-expense')}>{result.msg}</span>}
+        </div>
+      </div>
+
+      <div className="mt-5 border-t border-line pt-3">
+        <Row label="AI 性格" desc="影响分析和建议的语气">
+          <Select
+            value={s.aiPersona}
+            onChange={(v) => s.set({ aiPersona: v as typeof s.aiPersona })}
+            options={[
+              { value: 'buddy', label: '😊 暖心搭子' },
+              { value: 'pro', label: '🧐 专业顾问' },
+              { value: 'strict', label: '😤 毒舌教练' },
+            ]}
+            className="w-36"
+          />
+        </Row>
+        {p.protocol === 'openai' && (
+          <Row label="创造性" desc={`temperature ${s.temperature}`}>
+            <input type="range" min={0} max={1} step={0.1} value={s.temperature} onChange={(e) => s.set({ temperature: parseFloat(e.target.value) })} className="w-32 accent-[var(--accent)]" />
+          </Row>
+        )}
+        <Row label="智能分类" desc="根据备注和历史自动匹配分类（本地，不耗 Token）">
+          <Switch checked={s.aiAutoCategory} onChange={(v) => s.set({ aiAutoCategory: v })} />
+        </Row>
+      </div>
+
+      <div className="mt-3 flex gap-2.5 rounded-2xl bg-surface-2 p-3.5 text-[12px] leading-relaxed text-fg-2">
+        <Shield className="mt-0.5 size-4 shrink-0 text-income" />
+        <div>
+          隐私：只有当你使用 AI 功能时，相关的账目摘要才会发送给你选择的模型服务商。若遇到「网络请求失败」，通常是该服务商不允许浏览器直连（CORS），可换服务商或使用支持 CORS 的中转 Base URL。
+        </div>
+      </div>
+    </Section>
+  )
+}
+
+/* ---------------- Appearance ---------------- */
+
+function AppearanceSection() {
+  const s = useSettings()
+  return (
+    <Section icon={Palette} title="外观">
+      <Segmented
+        layoutId="theme"
+        value={s.theme}
+        onChange={(v) => s.set({ theme: v })}
+        className="w-full"
+        options={[
+          { value: 'light', label: <><Sun className="size-4" />浅色</> },
+          { value: 'dark', label: <><Moon className="size-4" />深色</> },
+          { value: 'system', label: <><Monitor className="size-4" />跟随</> },
+        ]}
+      />
+      <div className="mt-4 grid grid-cols-6 gap-2">
+        {ACCENTS.map((a) => (
+          <button key={a.id} onClick={() => s.set({ accent: a.id })} className="flex flex-col items-center gap-1.5">
+            <span className={clsx('flex size-10 items-center justify-center rounded-2xl text-white transition', s.accent === a.id && 'ring-2 ring-offset-2 ring-offset-surface')} style={{ background: a.color, ['--tw-ring-color' as string]: a.color }}>
+              {s.accent === a.id && <Check className="size-5" strokeWidth={3} />}
+            </span>
+            <span className="text-[11.5px] text-muted">{a.name}</span>
+          </button>
+        ))}
+      </div>
+      <div className="mt-2 border-t border-line pt-1">
+        <Row label="隐藏金额" desc="在公共场合保护隐私">
+          <Switch checked={s.hideAmounts} onChange={(v) => s.set({ hideAmounts: v })} />
+        </Row>
+      </div>
+    </Section>
+  )
+}
+
+/* ---------------- General ---------------- */
+
+function GeneralSection() {
+  const s = useSettings()
+  const accs = useAccounts()
+  return (
+    <Section icon={User} title="通用">
+      <Row label="昵称" desc="Penny 会这样称呼你">
+        <Input value={s.nickname} onChange={(e) => s.set({ nickname: e.target.value })} placeholder="同学" className="h-9 w-32 text-[14px]" />
+      </Row>
+      <Row label="账期起始日" desc="生活费几号到账？按这天切分月份">
+        <Select value={String(s.monthStartDay)} onChange={(v) => s.set({ monthStartDay: parseInt(v) })} options={Array.from({ length: 28 }, (_, i) => ({ value: String(i + 1), label: `每月 ${i + 1} 号` }))} className="w-32" />
+      </Row>
+      <Row label="默认账户">
+        <Select value={s.defaultAccountId} onChange={(v) => s.set({ defaultAccountId: v })} options={accs.map((a) => ({ value: a.id, label: a.name }))} className="w-32" />
+      </Row>
+      <Row label="货币符号">
+        <Select value={s.currency} onChange={(v) => s.set({ currency: v })} options={['¥', '$', '€', '£', 'HK$', 'NT$', '₩', 'JP¥'].map((x) => ({ value: x, label: x }))} className="w-32" />
+      </Row>
+    </Section>
+  )
+}
+
+/* ---------------- Categories & accounts ---------------- */
+
+function ManageSection() {
+  const [open, setOpen] = useState<'cat' | 'acc' | null>(null)
+  return (
+    <Section icon={Tags} title="分类与账户">
+      <button onClick={() => setOpen('cat')} className="flex w-full items-center gap-3 rounded-2xl p-2 text-left transition hover:bg-surface-2">
+        <Tags className="size-5 text-muted" />
+        <span className="flex-1 text-[14px] font-medium">管理分类</span>
+        <ChevronRight className="size-4 text-muted" />
+      </button>
+      <button onClick={() => setOpen('acc')} className="flex w-full items-center gap-3 rounded-2xl p-2 text-left transition hover:bg-surface-2">
+        <Wallet className="size-5 text-muted" />
+        <span className="flex-1 text-[14px] font-medium">管理账户</span>
+        <ChevronRight className="size-4 text-muted" />
+      </button>
+      <CategoryManager open={open === 'cat'} onClose={() => setOpen(null)} />
+      <AccountManager open={open === 'acc'} onClose={() => setOpen(null)} />
+    </Section>
+  )
+}
+
+function CategoryManager({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const cats = useCategories()
+  const [type, setType] = useState<'expense' | 'income'>('expense')
+  const [edit, setEdit] = useState<Partial<Category> | null>(null)
+  const list = cats.filter((c) => c.type === type)
+  return (
+    <>
+      <Sheet open={open && !edit} onClose={onClose} title="管理分类" wide>
+        <div className="mb-3 flex items-center justify-between">
+          <Segmented layoutId="cm-type" value={type} onChange={setType} options={[{ value: 'expense', label: '支出' }, { value: 'income', label: '收入' }]} />
+          <Button size="sm" variant="soft" onClick={() => setEdit({ type, icon: 'Tag', color: PALETTE[Math.floor(Math.random() * 12)], keywords: [] })}>
+            <Plus className="size-4" /> 新分类
+          </Button>
+        </div>
+        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+          {list.map((c) => (
+            <button key={c.id} onClick={() => setEdit(c)} className={clsx('flex items-center gap-2.5 rounded-2xl border border-line p-2 text-left transition hover:border-line-strong', c.hidden && 'opacity-45')}>
+              <CategoryIcon icon={c.icon} color={c.color} size="sm" />
+              <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium">{c.name}</span>
+              {c.hidden && <Badge>隐藏</Badge>}
+            </button>
+          ))}
+        </div>
+        <p className="mt-3 text-[12px] text-muted">关键词用于智能分类：备注里出现关键词时自动选中该分类。</p>
+      </Sheet>
+      <Sheet open={!!edit} onClose={() => setEdit(null)} title={edit?.id ? '编辑分类' : '新分类'} wide>
+        {edit && (
+          <div className="space-y-4">
+            <div className="flex items-center gap-3">
+              <CategoryIcon icon={edit.icon} color={edit.color} size="lg" />
+              <Input value={edit.name ?? ''} onChange={(e) => setEdit({ ...edit, name: e.target.value })} placeholder="分类名称" />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {PALETTE.map((c) => (
+                <button key={c} onClick={() => setEdit({ ...edit, color: c })} className={clsx('size-7 rounded-full', edit.color === c && 'ring-2 ring-offset-2 ring-offset-surface')} style={{ background: c, ['--tw-ring-color' as string]: c }} aria-label={c} />
+              ))}
+            </div>
+            <div className="grid max-h-48 grid-cols-8 gap-1.5 overflow-y-auto rounded-2xl bg-surface-2 p-2 sm:grid-cols-10">
+              {ICON_NAMES.map((n) => (
+                <button key={n} onClick={() => setEdit({ ...edit, icon: n })} className={clsx('rounded-xl p-0.5 transition', edit.icon === n ? 'bg-surface ring-2 ring-accent' : 'hover:bg-surface')}>
+                  <CategoryIcon icon={n} color={edit.icon === n ? edit.color : 'var(--muted)'} size="sm" className="!bg-transparent" />
+                </button>
+              ))}
+            </div>
+            <Field label="关键词" hint="用空格分隔">
+              <Input value={(edit.keywords ?? []).join(' ')} onChange={(e) => setEdit({ ...edit, keywords: e.target.value.split(/\s+/).filter(Boolean) })} placeholder="例如：瑞幸 星巴克 咖啡" />
+            </Field>
+            {edit.id && (
+              <Row label="在记账面板中隐藏">
+                <Switch checked={!!edit.hidden} onChange={(v) => setEdit({ ...edit, hidden: v })} />
+              </Row>
+            )}
+            <div className="flex gap-2">
+              {edit.id && (
+                <Button
+                  variant="ghost"
+                  className="text-expense"
+                  onClick={async () => {
+                    const n = await db.transactions.where('categoryId').equals(edit.id!).count()
+                    if (n) return toast.error(`该分类下有 ${n} 笔账目，可以选择隐藏`)
+                    if (await confirmDialog({ title: `删除分类「${edit.name}」？`, danger: true, okText: '删除' })) {
+                      await db.categories.delete(edit.id!)
+                      setEdit(null)
+                    }
+                  }}
+                >
+                  <Trash2 className="size-4" />
+                </Button>
+              )}
+              <Button
+                variant="primary"
+                className="flex-1"
+                onClick={async () => {
+                  if (!edit.name?.trim()) return toast.error('请输入名称')
+                  const order = edit.order ?? cats.filter((c) => c.type === edit.type).length
+                  await db.categories.put({ id: edit.id ?? uid(), name: edit.name.trim(), icon: edit.icon ?? 'Tag', color: edit.color ?? PALETTE[0], type: edit.type ?? 'expense', order, budget: edit.budget, hidden: edit.hidden, keywords: edit.keywords })
+                  setEdit(null)
+                }}
+              >
+                保存
+              </Button>
+            </div>
+          </div>
+        )}
+      </Sheet>
+    </>
+  )
+}
+
+function AccountManager({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const accs = useAccounts()
+  const [name, setName] = useState('')
+  return (
+    <Sheet open={open} onClose={onClose} title="管理账户">
+      <div className="space-y-1.5">
+        {accs.map((a) => (
+          <div key={a.id} className={clsx('flex items-center gap-3 rounded-2xl border border-line p-2', a.archived && 'opacity-50')}>
+            <CategoryIcon icon={a.icon} color={a.color} size="sm" />
+            <input defaultValue={a.name} onBlur={(e) => e.target.value.trim() && db.accounts.update(a.id, { name: e.target.value.trim() })} className="min-w-0 flex-1 bg-transparent text-[14px] font-medium outline-none" />
+            <button onClick={() => db.accounts.update(a.id, { archived: !a.archived })} className="flex h-8 items-center gap-1 rounded-xl px-2 text-[12px] text-muted hover:bg-surface-2" title={a.archived ? '恢复' : '归档'}>
+              <Archive className="size-3.5" /> {a.archived ? '恢复' : '归档'}
+            </button>
+          </div>
+        ))}
+      </div>
+      <div className="mt-3 flex gap-2">
+        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="新账户名称，如 招商银行" />
+        <Button
+          variant="primary"
+          onClick={async () => {
+            if (!name.trim()) return
+            await db.accounts.add({ id: uid(), name: name.trim(), kind: 'other', icon: 'Wallet', color: PALETTE[accs.length % PALETTE.length], initial: 0, order: accs.length })
+            setName('')
+          }}
+        >
+          添加
+        </Button>
+      </div>
+    </Sheet>
+  )
+}
+
+/* ---------------- Data ---------------- */
+
+function DataSection() {
+  const billRef = useRef<HTMLInputElement>(null)
+  const backupRef = useRef<HTMLInputElement>(null)
+  const cats = useCategories()
+  const [preview, setPreview] = useState<{ source: string; drafts: TxDraft[]; skipped: number; dup: number } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const defaultAccountId = useSettings((s) => s.defaultAccountId)
+
+  async function onBill(f: File) {
+    try {
+      const r = await parseBillFile(f, cats, await buildHistory())
+      const fresh = await dedupe(r.drafts)
+      setPreview({ source: r.source, drafts: fresh, skipped: r.skipped, dup: r.drafts.length - fresh.length })
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
+  return (
+    <Section id="data" icon={Database} title="数据" desc="定期导出备份，换设备或清理浏览器前一定要备份哦。">
+      <input ref={billRef} type="file" accept=".csv,text/csv" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) onBill(f); e.target.value = '' }} />
+      <input
+        ref={backupRef}
+        type="file"
+        accept=".json,application/json"
+        hidden
+        onChange={async (e) => {
+          const f = e.target.files?.[0]
+          e.target.value = ''
+          if (!f) return
+          const replace = await confirmDialog({ title: '恢复备份', detail: '「覆盖」会清空当前数据后恢复；取消则合并（相同 id 的记录会被备份覆盖）。', okText: '覆盖恢复', danger: true })
+          try {
+            const n = await importBackup(f, replace ? 'replace' : 'merge')
+            toast.success(`已恢复 ${n} 笔账目`)
+          } catch (err) {
+            toast.error((err as Error).message)
+          }
+        }}
+      />
+      <div className="grid grid-cols-2 gap-2">
+        <DataBtn icon={FileSpreadsheet} title="导入微信/支付宝" desc="账单 CSV 文件" onClick={() => billRef.current?.click()} />
+        <DataBtn icon={Download} title="导出 CSV" desc="可用 Excel 打开" onClick={exportCSV} />
+        <DataBtn icon={Upload} title="完整备份" desc="导出 JSON" onClick={exportBackup} />
+        <DataBtn icon={RefreshCw} title="恢复备份" desc="从 JSON 导入" onClick={() => backupRef.current?.click()} />
+      </div>
+      <details className="mt-3 rounded-2xl bg-surface-2 px-3.5 py-2.5 text-[12.5px] text-fg-2">
+        <summary className="cursor-pointer font-medium">如何导出微信 / 支付宝账单？</summary>
+        <div className="mt-2 space-y-1.5 leading-relaxed">
+          <p><b>支付宝</b>：我的 → 账单 → 右上角 ··· → 开具交易流水证明 → 用于个人对账 → 发送到邮箱，解压得到 CSV。</p>
+          <p><b>微信</b>：我 → 服务 → 钱包 → 账单 → 常见问题 → 下载账单 → 用于个人对账，邮件附件为 xlsx，用 Excel/WPS 另存为 CSV 即可导入。</p>
+          <p>重复账目会被自动跳过。也可以直接把账单截图丢给 AI 识别。</p>
+        </div>
+      </details>
+      <div className="mt-3 flex gap-2">
+        <Button
+          size="sm"
+          variant="ghost"
+          loading={busy}
+          onClick={async () => {
+            setBusy(true)
+            const n = await loadDemo()
+            setBusy(false)
+            toast.success(`已加载 ${n} 条示例数据`)
+          }}
+        >
+          加载示例数据
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="text-expense"
+          onClick={async () => {
+            if (await confirmDialog({ title: '清空所有账目？', detail: '将删除全部账目、心愿、订阅、对话和报告（分类、账户与设置保留）。此操作不可撤销，建议先备份。', okText: '全部清空', danger: true })) {
+              await clearAll()
+              toast.success('已清空')
+            }
+          }}
+        >
+          <Trash2 className="size-4" /> 清空数据
+        </Button>
+      </div>
+
+      <Sheet open={!!preview} onClose={() => setPreview(null)} title={`导入${preview?.source ?? ''}账单`} wide>
+        {preview && (
+          <>
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="rounded-2xl bg-surface-2 p-3"><div className="num text-[20px] font-bold text-accent">{preview.drafts.length}</div><div className="text-[12px] text-muted">待导入</div></div>
+              <div className="rounded-2xl bg-surface-2 p-3"><div className="num text-[20px] font-bold">{preview.dup}</div><div className="text-[12px] text-muted">已存在</div></div>
+              <div className="rounded-2xl bg-surface-2 p-3"><div className="num text-[20px] font-bold">{preview.skipped}</div><div className="text-[12px] text-muted">跳过</div></div>
+            </div>
+            <div className="mt-3 max-h-72 space-y-1 overflow-y-auto">
+              {preview.drafts.slice(0, 100).map((d, i) => {
+                const c = cats.find((x) => x.id === d.categoryId)
+                return (
+                  <div key={i} className="flex items-center gap-2.5 rounded-xl px-1 py-1.5 text-[13px]">
+                    <CategoryIcon icon={c?.icon} color={c?.color} size="sm" />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate">{d.note || c?.name}</div>
+                      <div className="text-[11.5px] text-muted">{d.date} {d.time} · {c?.name ?? '其他'}</div>
+                    </div>
+                    <span className={clsx('num font-semibold', d.type === 'income' && 'text-income')}>{fmt(d.type === 'income' ? d.amount : -d.amount, { sign: d.type === 'income' })}</span>
+                  </div>
+                )
+              })}
+              {preview.drafts.length > 100 && <div className="py-2 text-center text-[12px] text-muted">…还有 {preview.drafts.length - 100} 笔</div>}
+            </div>
+            <Button
+              variant="primary"
+              size="lg"
+              className="mt-4 w-full"
+              disabled={!preview.drafts.length}
+              onClick={async () => {
+                await addTxs(preview.drafts, { accountId: defaultAccountId })
+                toast.success(`已导入 ${preview.drafts.length} 笔`)
+                setPreview(null)
+              }}
+            >
+              导入 {preview.drafts.length} 笔
+            </Button>
+          </>
+        )}
+      </Sheet>
+    </Section>
+  )
+}
+
+function DataBtn({ icon: Icon, title, desc, onClick }: { icon: typeof User; title: string; desc: string; onClick: () => void }) {
+  return (
+    <button onClick={onClick} className="flex items-center gap-3 rounded-2xl border border-line p-3 text-left transition hover:border-accent hover:bg-accent-soft/40">
+      <Icon className="size-5 shrink-0 text-accent" />
+      <div className="min-w-0">
+        <div className="truncate text-[13.5px] font-semibold">{title}</div>
+        <div className="truncate text-[11.5px] text-muted">{desc}</div>
+      </div>
+    </button>
+  )
+}
+
+function About() {
+  return (
+    <Card className="p-5 text-center">
+      <img src="/favicon.svg" alt="" className="mx-auto size-12 rounded-2xl" />
+      <div className="mt-2 text-[15px] font-semibold">Penny 记账 v1.0</div>
+      <div className="mt-1 text-[12px] leading-relaxed text-muted">本地优先 · 隐私至上 · AI 驱动<br />可安装为 App：浏览器菜单 → 添加到主屏幕 / 安装应用</div>
+      <div className="mt-2 flex items-center justify-center gap-1 text-[11.5px] text-muted">
+        <Code2 className="size-3.5" /> Made with ♥ by AstrunStudio
+      </div>
+    </Card>
+  )
+}

@@ -1,0 +1,59 @@
+import { db, getMeta } from '../db'
+import { currentPeriodKey, dayjs, periodOf, round2, today } from '../format'
+import { summarize, periodProgress } from '../stats'
+import { useSettings } from '../../store/settings'
+
+export async function buildContext() {
+  const [cats, accs] = await Promise.all([db.categories.orderBy('order').toArray(), db.accounts.orderBy('order').toArray()])
+  const p = periodOf(currentPeriodKey())
+  const txs = await db.transactions.where('date').between(p.start, p.end, true, true).toArray()
+  const s = summarize(txs)
+  const budget = await getMeta<number>('budget.total', 0)
+  const prog = periodProgress(p)
+  const left = budget ? round2(budget - s.expense) : null
+  const { nickname, defaultAccountId, monthStartDay } = useSettings.getState()
+
+  const lines = [
+    `今天：${today()}（${dayjs().format('dddd')}），当前时间 ${dayjs().format('HH:mm')}`,
+    `当前账期：${p.start} ~ ${p.end}${monthStartDay !== 1 ? `（每月 ${monthStartDay} 号开始，通常是生活费到账日）` : ''}，已过 ${prog.elapsed} 天，剩 ${prog.remaining} 天`,
+    `本期：支出 ${s.expense}，收入 ${s.income}，结余 ${s.balance}，共 ${s.count} 笔`,
+    budget
+      ? `月预算 ${budget}，剩余 ${left}，剩余每日可花约 ${prog.remaining ? round2(Math.max(left!, 0) / prog.remaining) : 0}`
+      : '尚未设置月预算',
+    nickname ? `用户昵称：${nickname}` : '',
+    '',
+    '支出分类（id: 名称）：' + cats.filter((c) => c.type === 'expense' && !c.hidden).map((c) => `${c.id}: ${c.name}${c.budget ? `(预算${c.budget})` : ''}`).join('，'),
+    '收入分类（id: 名称）：' + cats.filter((c) => c.type === 'income' && !c.hidden).map((c) => `${c.id}: ${c.name}`).join('，'),
+    '账户（id: 名称）：' + accs.filter((a) => !a.archived).map((a) => `${a.id}: ${a.name}`).join('，') + `；默认账户 ${defaultAccountId}`,
+  ]
+  return lines.filter((l) => l !== undefined).join('\n')
+}
+
+const PERSONA = {
+  buddy: '你是 Penny，用户的记账搭子和省钱好朋友。语气轻松、温暖、偶尔俏皮，可以适度用 emoji，但不啰嗦。用户是一名大学生，预算有限，你懂学生的生活：食堂、外卖、奶茶、社团、考试、兼职、生活费。',
+  pro: '你是 Penny，一名专业、克制的个人财务顾问。用户是一名大学生。回答精确、结构化、数据驱动，少用 emoji。',
+  strict: '你是 Penny，一位严格但关心用户的"省钱教练"。用户是大学生。看到不合理消费会直接、毒舌但不刻薄地指出来，并给出可执行的改进办法。',
+}
+
+export function personaPrompt() {
+  return PERSONA[useSettings.getState().aiPersona] ?? PERSONA.buddy
+}
+
+export async function agentSystemPrompt() {
+  const ctx = await buildContext()
+  return `${personaPrompt()}
+
+你运行在一个纯本地的记账网页应用 "Penny" 里，能通过工具直接读写用户的账本（数据存在用户浏览器的 IndexedDB 中）。
+
+## 账本上下文
+${ctx}
+
+## 工作方式
+- 一律使用简体中文回答。金额单位为人民币元。
+- 回答关于花销/收入的问题前，先用工具查询真实数据，绝不编造数字。可以连续调用多个工具。
+- 用户描述了一笔或多笔消费/收入（如"中午食堂12 奶茶15"），直接调用 add_transactions 记账，不需要再确认；日期按"今天/昨天/周一"等相对今天推算；分类和账户从上面的 id 中选择最合适的，备注保留用户原话中的关键信息（如店名、物品）。
+- 删除账目必须调用 delete_transactions（应用会弹窗让用户确认）。修改用 update_transaction。
+- 记完账后用一两句话确认，并在有意义时补一句当月预算情况（如"本月还剩 ¥xxx，每天可花 ¥xx"）。
+- 做分析时善用 Markdown：小标题、列表、表格；数字要具体；给出针对学生、可立刻执行的建议（如食堂替代外卖、奶茶频率、学生优惠、二手教材、兼职思路）。
+- 不确定用户意图时简短追问。保持回答紧凑，不要长篇大论。`
+}

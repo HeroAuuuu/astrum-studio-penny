@@ -1,0 +1,388 @@
+import clsx from 'clsx'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { motion } from 'motion/react'
+import { useEffect, useMemo, useState } from 'react'
+import { Plus, Target, Repeat, Wallet, PiggyBank, Trash2, CalendarClock, Pause, Play } from 'lucide-react'
+import { Page, PageHeader } from '../components/Layout'
+import { Button, Card, CardTitle, CategoryIcon, Empty, Field, Input, Progress, Select, Segmented, Badge } from '../components/ui'
+import { Sheet, toast, confirmDialog } from '../components/ui/overlay'
+import { Ring } from '../components/charts'
+import { db, setMeta, uid, type Goal, type Recurring } from '../lib/db'
+import { useAccountBalances, useAccounts, useBudgetTotal, useCategories, usePeriod, useRangeTx } from '../lib/hooks'
+import { currentPeriodKey, dayjs, fmt, round2, today } from '../lib/format'
+import { summarize } from '../lib/stats'
+import { PALETTE } from '../lib/icons'
+import { addTxs } from '../lib/tx'
+
+export default function Plan() {
+  return (
+    <Page>
+      <PageHeader title="规划" sub="预算 · 心愿 · 订阅 · 账户" />
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 [&>*]:min-w-0">
+        <BudgetCard />
+        <div className="flex flex-col gap-4">
+          <GoalsCard />
+          <RecurringCard />
+          <AccountsCard />
+        </div>
+      </div>
+    </Page>
+  )
+}
+
+function BudgetCard() {
+  const total = useBudgetTotal()
+  const cats = useCategories()
+  const p = usePeriod(currentPeriodKey())
+  const txs = useRangeTx(p.start, p.end)
+  const s = useMemo(() => summarize(txs ?? []), [txs])
+  const [v, setV] = useState('')
+  useEffect(() => setV(total ? String(total) : ''), [total])
+  const exp = cats.filter((c) => c.type === 'expense' && !c.hidden)
+  const allocated = exp.reduce((a, c) => a + (c.budget ?? 0), 0)
+  const quick = [800, 1200, 1500, 2000, 2500, 3000]
+
+  return (
+    <Card className="p-5">
+      <CardTitle>月度预算</CardTitle>
+      <div className="flex items-center gap-5">
+        <Ring value={total ? s.expense / total : 0} size={112} stroke={10}>
+          <div className="text-[11px] text-muted">已用</div>
+          <div className="num text-[17px] font-bold">{total ? Math.round((s.expense / total) * 100) : 0}%</div>
+        </Ring>
+        <div className="min-w-0 flex-1">
+          <Field label="每月总预算">
+            <div className="flex gap-2">
+              <Input inputMode="decimal" value={v} onChange={(e) => setV(e.target.value.replace(/[^\d.]/g, ''))} placeholder="例如 1500" />
+              <Button
+                variant="primary"
+                onClick={async () => {
+                  await setMeta('budget.total', parseFloat(v) || 0)
+                  toast.success('预算已保存')
+                }}
+              >
+                保存
+              </Button>
+            </div>
+          </Field>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {quick.map((q) => (
+              <button key={q} onClick={() => setV(String(q))} className="rounded-full bg-surface-2 px-2.5 py-1 text-[12px] text-fg-2 hover:bg-accent-soft hover:text-accent">
+                {q}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-5 flex items-center justify-between border-t border-line pt-4">
+        <div className="text-[14px] font-semibold">分类预算</div>
+        <div className="text-[12px] text-muted">
+          已分配 {fmt(allocated)}
+          {total > 0 && ` / ${fmt(total)}`}
+        </div>
+      </div>
+      <p className="mt-1 text-[12px] text-muted">给容易超支的分类（外卖、奶茶、网购…）单独设上限，超了首页会提醒你。</p>
+      <div className="mt-3 space-y-2">
+        {exp.map((c) => {
+          const spent = s.byCategory.find((x) => x.id === c.id)?.amount ?? 0
+          return (
+            <div key={c.id} className="flex items-center gap-3 rounded-2xl px-1 py-1">
+              <CategoryIcon icon={c.icon} color={c.color} size="sm" />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between text-[13px]">
+                  <span className="font-medium">{c.name}</span>
+                  <span className="num text-[12px] text-muted">本期 {fmt(spent)}</span>
+                </div>
+                {c.budget ? <Progress className="mt-1 h-1.5" value={spent / c.budget} color={spent > c.budget ? 'var(--expense)' : c.color} /> : null}
+              </div>
+              <input
+                inputMode="decimal"
+                defaultValue={c.budget ?? ''}
+                placeholder="不限"
+                onBlur={(e) => {
+                  const n = parseFloat(e.target.value)
+                  db.categories.update(c.id, { budget: n > 0 ? n : undefined })
+                }}
+                className="num h-9 w-20 rounded-xl border border-line bg-surface-2 px-2.5 text-right text-[13px] outline-none focus:border-accent"
+              />
+            </div>
+          )
+        })}
+      </div>
+    </Card>
+  )
+}
+
+function GoalsCard() {
+  const goals = useLiveQuery(() => db.goals.orderBy('createdAt').toArray(), [], [] as Goal[])
+  const [edit, setEdit] = useState<Partial<Goal> | null>(null)
+  const [deposit, setDeposit] = useState<Goal | null>(null)
+  const [amt, setAmt] = useState('')
+  return (
+    <Card className="p-5">
+      <CardTitle action={<Button size="sm" variant="soft" onClick={() => setEdit({ color: PALETTE[5], icon: 'Target' })}><Plus className="size-4" /> 新心愿</Button>}>
+        <span className="flex items-center gap-1.5"><PiggyBank className="size-4 text-accent" /> 攒钱心愿</span>
+      </CardTitle>
+      {goals.length === 0 ? (
+        <Empty icon={<Target className="size-7" />} title="给自己定个小目标" desc="新 Switch、寒假旅行、考研资料……存到就能买！" />
+      ) : (
+        <div className="space-y-3">
+          {goals.map((g, i) => {
+            const r = g.target ? g.saved / g.target : 0
+            const daysLeft = g.deadline ? dayjs(g.deadline).diff(dayjs(), 'day') : null
+            const perDay = daysLeft && daysLeft > 0 ? round2(Math.max(g.target - g.saved, 0) / daysLeft) : null
+            return (
+              <motion.div key={g.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0, transition: { delay: i * 0.05 } }} className="rounded-2xl border border-line p-3.5">
+                <div className="flex items-center gap-3">
+                  <CategoryIcon icon={g.icon} color={g.color} />
+                  <button className="min-w-0 flex-1 text-left" onClick={() => setEdit(g)}>
+                    <div className="flex items-center gap-2">
+                      <span className="truncate text-[14.5px] font-semibold">{g.name}</span>
+                      {r >= 1 && <Badge tone="income">已达成 🎉</Badge>}
+                    </div>
+                    <div className="num text-[12px] text-muted">
+                      {fmt(g.saved)} / {fmt(g.target)}
+                      {perDay ? ` · 每天存 ${fmt(perDay)} · 还剩 ${daysLeft} 天` : ''}
+                    </div>
+                  </button>
+                  <Button size="sm" variant="secondary" onClick={() => { setDeposit(g); setAmt('') }}>
+                    存钱
+                  </Button>
+                </div>
+                <Progress className="mt-3" value={r} color={g.color} warn={2} />
+              </motion.div>
+            )
+          })}
+        </div>
+      )}
+
+      <Sheet open={!!edit} onClose={() => setEdit(null)} title={edit?.id ? '编辑心愿' : '新心愿'}>
+        {edit && (
+          <div className="space-y-4">
+            <Field label="名称"><Input value={edit.name ?? ''} onChange={(e) => setEdit({ ...edit, name: e.target.value })} placeholder="寒假去成都" /></Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="目标金额"><Input inputMode="decimal" value={edit.target ?? ''} onChange={(e) => setEdit({ ...edit, target: parseFloat(e.target.value) || 0 })} /></Field>
+              <Field label="已存"><Input inputMode="decimal" value={edit.saved ?? ''} onChange={(e) => setEdit({ ...edit, saved: parseFloat(e.target.value) || 0 })} /></Field>
+            </div>
+            <Field label="截止日期" hint="可选"><Input type="date" value={edit.deadline ?? ''} onChange={(e) => setEdit({ ...edit, deadline: e.target.value || undefined })} /></Field>
+            <div className="flex flex-wrap gap-2">
+              {PALETTE.slice(0, 12).map((c) => (
+                <button key={c} onClick={() => setEdit({ ...edit, color: c })} className={clsx('size-7 rounded-full transition', edit.color === c && 'ring-2 ring-offset-2 ring-offset-surface')} style={{ background: c, ['--tw-ring-color' as string]: c }} />
+              ))}
+            </div>
+            <div className="flex gap-2 pt-2">
+              {edit.id && (
+                <Button variant="ghost" className="text-expense" onClick={async () => { if (await confirmDialog({ title: '删除这个心愿？', danger: true, okText: '删除' })) { await db.goals.delete(edit.id!); setEdit(null) } }}>
+                  <Trash2 className="size-4" />
+                </Button>
+              )}
+              <Button
+                variant="primary"
+                className="flex-1"
+                onClick={async () => {
+                  if (!edit.name || !edit.target) return toast.error('请填写名称和目标金额')
+                  await db.goals.put({ id: edit.id ?? uid(), name: edit.name, target: edit.target, saved: edit.saved ?? 0, icon: edit.icon ?? 'Target', color: edit.color ?? PALETTE[5], deadline: edit.deadline, createdAt: edit.createdAt ?? Date.now() })
+                  setEdit(null)
+                }}
+              >
+                保存
+              </Button>
+            </div>
+          </div>
+        )}
+      </Sheet>
+
+      <Sheet open={!!deposit} onClose={() => setDeposit(null)} title={`存入「${deposit?.name}」`}>
+        <Input autoFocus inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value)} placeholder="金额" className="num text-[20px]" />
+        <div className="mt-2 flex gap-1.5">
+          {[10, 20, 50, 100, 200].map((q) => (
+            <button key={q} onClick={() => setAmt(String(q))} className="rounded-full bg-surface-2 px-3 py-1 text-[12.5px] text-fg-2">{q}</button>
+          ))}
+        </div>
+        <p className="mt-3 text-[12px] text-muted">存钱只记录进度，不会生成支出。取出可以输入负数。</p>
+        <Button
+          variant="primary"
+          size="lg"
+          className="mt-4 w-full"
+          onClick={async () => {
+            const n = parseFloat(amt)
+            if (!n || !deposit) return
+            await db.goals.update(deposit.id, { saved: round2(Math.max(0, deposit.saved + n)) })
+            if (deposit.saved < deposit.target && deposit.saved + n >= deposit.target) toast.success(`🎉 「${deposit.name}」达成啦！`)
+            else toast.success('已存入')
+            setDeposit(null)
+          }}
+        >
+          确定
+        </Button>
+      </Sheet>
+    </Card>
+  )
+}
+
+function RecurringCard() {
+  const list = useLiveQuery(() => db.recurring.orderBy('nextDate').toArray(), [], [] as Recurring[])
+  const cats = useCategories()
+  const accs = useAccounts()
+  const [edit, setEdit] = useState<Partial<Recurring> | null>(null)
+  const monthly = round2(list.filter((r) => r.active && r.type === 'expense').reduce((s, r) => s + (r.freq === 'monthly' ? r.amount : r.freq === 'weekly' ? r.amount * 4.33 : r.amount / 12), 0))
+  const F = { weekly: '每周', monthly: '每月', yearly: '每年' }
+
+  return (
+    <Card className="p-5">
+      <CardTitle action={<Button size="sm" variant="soft" onClick={() => setEdit({ type: 'expense', freq: 'monthly', nextDate: today(), categoryId: 'sub', accountId: accs[0]?.id, active: true })}><Plus className="size-4" /> 添加</Button>}>
+        <span className="flex items-center gap-1.5"><Repeat className="size-4 text-accent" /> 订阅与固定收支</span>
+      </CardTitle>
+      {list.length === 0 ? (
+        <Empty icon={<CalendarClock className="size-7" />} title="会员、话费、生活费…" desc="添加后到期自动记账，再也不会漏记" />
+      ) : (
+        <>
+          <div className="mb-3 rounded-2xl bg-surface-2 px-3.5 py-2.5 text-[12.5px] text-fg-2">
+            固定支出约 <span className="num font-semibold text-fg">{fmt(monthly)}</span> / 月，一年就是 <span className="num font-semibold text-expense">{fmt(round2(monthly * 12))}</span>
+          </div>
+          <div className="space-y-1">
+            {list.map((r) => {
+              const c = cats.find((x) => x.id === r.categoryId)
+              const d = dayjs(r.nextDate).diff(dayjs().startOf('day'), 'day')
+              return (
+                <button key={r.id} onClick={() => setEdit(r)} className={clsx('flex w-full items-center gap-3 rounded-2xl p-2 text-left transition hover:bg-surface-2', !r.active && 'opacity-50')}>
+                  <CategoryIcon icon={c?.icon} color={c?.color} size="sm" />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[14px] font-medium">{r.name}</div>
+                    <div className="text-[12px] text-muted">
+                      {F[r.freq]} · {r.active ? (d <= 0 ? '今天' : `${d} 天后`) : '已暂停'}
+                    </div>
+                  </div>
+                  <span className={clsx('num text-[14px] font-semibold', r.type === 'income' && 'text-income')}>{fmt(r.type === 'income' ? r.amount : -r.amount, { sign: r.type === 'income' })}</span>
+                </button>
+              )
+            })}
+          </div>
+        </>
+      )}
+      <Sheet open={!!edit} onClose={() => setEdit(null)} title={edit?.id ? '编辑周期账' : '添加周期账'}>
+        {edit && (
+          <div className="space-y-4">
+            <Segmented layoutId="rec-type" value={edit.type ?? 'expense'} onChange={(v) => setEdit({ ...edit, type: v, categoryId: v === 'income' ? 'allowance' : 'sub' })} options={[{ value: 'expense', label: '支出' }, { value: 'income', label: '收入' }]} />
+            <Field label="名称"><Input value={edit.name ?? ''} onChange={(e) => setEdit({ ...edit, name: e.target.value })} placeholder="网易云黑胶 / 每月生活费" /></Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="金额"><Input inputMode="decimal" value={edit.amount ?? ''} onChange={(e) => setEdit({ ...edit, amount: parseFloat(e.target.value) || 0 })} /></Field>
+              <Field label="周期">
+                <Select value={edit.freq ?? 'monthly'} onChange={(v) => setEdit({ ...edit, freq: v as Recurring['freq'] })} options={[{ value: 'weekly', label: '每周' }, { value: 'monthly', label: '每月' }, { value: 'yearly', label: '每年' }]} />
+              </Field>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="分类">
+                <Select value={edit.categoryId ?? ''} onChange={(v) => setEdit({ ...edit, categoryId: v })} options={cats.filter((c) => c.type === edit.type).map((c) => ({ value: c.id, label: c.name }))} />
+              </Field>
+              <Field label="账户">
+                <Select value={edit.accountId ?? ''} onChange={(v) => setEdit({ ...edit, accountId: v })} options={accs.map((a) => ({ value: a.id, label: a.name }))} />
+              </Field>
+            </div>
+            <Field label="下次日期"><Input type="date" value={edit.nextDate ?? today()} onChange={(e) => setEdit({ ...edit, nextDate: e.target.value })} /></Field>
+            <div className="flex gap-2 pt-2">
+              {edit.id && (
+                <>
+                  <Button variant="ghost" className="text-expense" onClick={async () => { await db.recurring.delete(edit.id!); setEdit(null) }}>
+                    <Trash2 className="size-4" />
+                  </Button>
+                  <Button variant="secondary" onClick={async () => { await db.recurring.update(edit.id!, { active: !edit.active }); setEdit(null) }}>
+                    {edit.active ? <Pause className="size-4" /> : <Play className="size-4" />}
+                    {edit.active ? '暂停' : '启用'}
+                  </Button>
+                </>
+              )}
+              <Button
+                variant="primary"
+                className="flex-1"
+                onClick={async () => {
+                  if (!edit.name || !edit.amount) return toast.error('请填写名称和金额')
+                  await db.recurring.put({ id: edit.id ?? uid(), name: edit.name, type: edit.type ?? 'expense', amount: edit.amount, categoryId: edit.categoryId ?? 'sub', accountId: edit.accountId ?? accs[0].id, freq: edit.freq ?? 'monthly', nextDate: edit.nextDate ?? today(), active: edit.active ?? true })
+                  setEdit(null)
+                  const { runRecurring } = await import('../lib/tx')
+                  const n = await runRecurring()
+                  if (n) toast.success(`已自动记入 ${n} 笔到期账目`)
+                }}
+              >
+                保存
+              </Button>
+            </div>
+          </div>
+        )}
+      </Sheet>
+    </Card>
+  )
+}
+
+function AccountsCard() {
+  const accs = useAccounts()
+  const bal = useAccountBalances()
+  const [adjust, setAdjust] = useState<{ id: string; name: string; cur: number } | null>(null)
+  const [v, setV] = useState('')
+  const total = round2(accs.filter((a) => !a.archived && a.kind !== 'credit').reduce((s, a) => s + (bal.get(a.id) ?? 0), 0))
+  const debt = round2(accs.filter((a) => a.kind === 'credit').reduce((s, a) => s + (bal.get(a.id) ?? 0), 0))
+  return (
+    <Card className="p-5">
+      <CardTitle>
+        <span className="flex items-center gap-1.5"><Wallet className="size-4 text-accent" /> 账户余额</span>
+      </CardTitle>
+      <div className="mb-3 grid grid-cols-2 gap-2.5">
+        <div className="rounded-2xl bg-surface-2 px-3.5 py-2.5">
+          <div className="text-[12px] text-muted">可用资产</div>
+          <div className="num text-[18px] font-bold">{fmt(total)}</div>
+        </div>
+        <div className="rounded-2xl bg-surface-2 px-3.5 py-2.5">
+          <div className="text-[12px] text-muted">花呗/信用待还</div>
+          <div className={clsx('num text-[18px] font-bold', debt < 0 && 'text-expense')}>{fmt(Math.abs(Math.min(debt, 0)))}</div>
+        </div>
+      </div>
+      <div className="space-y-1">
+        {accs.filter((a) => !a.archived).map((a) => (
+          <button key={a.id} onClick={() => { setAdjust({ id: a.id, name: a.name, cur: bal.get(a.id) ?? 0 }); setV(String(round2(bal.get(a.id) ?? 0))) }} className="flex w-full items-center gap-3 rounded-2xl p-2 text-left transition hover:bg-surface-2">
+            <CategoryIcon icon={a.icon} color={a.color} size="sm" />
+            <span className="flex-1 text-[14px] font-medium">{a.name}</span>
+            <span className={clsx('num text-[14px] font-semibold', (bal.get(a.id) ?? 0) < 0 && 'text-expense')}>{fmt(round2(bal.get(a.id) ?? 0))}</span>
+          </button>
+        ))}
+      </div>
+      <p className="mt-2 text-[11.5px] text-muted">点击账户可校准余额（如校园卡实际剩多少）。</p>
+      <Sheet open={!!adjust} onClose={() => setAdjust(null)} title={`校准「${adjust?.name}」余额`}>
+        <Field label="实际余额" hint={`当前记录 ${fmt(round2(adjust?.cur ?? 0))}`}>
+          <Input autoFocus inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} className="num text-[20px]" />
+        </Field>
+        <div className="mt-4 space-y-2">
+          <Button
+            variant="primary"
+            size="lg"
+            className="w-full"
+            onClick={async () => {
+              if (!adjust) return
+              const target = parseFloat(v)
+              if (isNaN(target)) return
+              const acc = await db.accounts.get(adjust.id)
+              await db.accounts.update(adjust.id, { initial: round2((acc?.initial ?? 0) + target - adjust.cur) })
+              toast.success('余额已校准')
+              setAdjust(null)
+            }}
+          >
+            直接校准（不影响收支统计）
+          </Button>
+          <Button
+            className="w-full"
+            onClick={async () => {
+              if (!adjust) return
+              const diff = round2(parseFloat(v) - adjust.cur)
+              if (!diff) return setAdjust(null)
+              await addTxs([{ type: diff > 0 ? 'income' : 'expense', amount: Math.abs(diff), accountId: adjust.id, note: '余额校准', categoryId: diff > 0 ? 'other-i' : 'other-e' }], { accountId: adjust.id })
+              toast.success(`已记一笔${diff > 0 ? '收入' : '支出'} ${fmt(Math.abs(diff))}`)
+              setAdjust(null)
+            }}
+          >
+            记为一笔差额账目
+          </Button>
+        </div>
+      </Sheet>
+    </Card>
+  )
+}
