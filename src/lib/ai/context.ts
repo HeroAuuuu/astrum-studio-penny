@@ -1,8 +1,19 @@
-import { db, getMeta } from '../db'
+import { db, getMeta, type Category } from '../db'
 import { currentPeriodKey, dayjs, periodOf, round2, today } from '../format'
 import { summarize, periodProgress } from '../stats'
 import { netByPerson } from '../debts'
 import { useSettings } from '../../store/settings'
+
+function catTree(cats: Category[], type: Category['type']) {
+  const of = cats.filter((c) => c.type === type && !c.hidden)
+  return of
+    .filter((c) => !c.parentId)
+    .map((c) => {
+      const kids = of.filter((k) => k.parentId === c.id)
+      return `${c.id}: ${c.name}${c.budget ? `(预算${c.budget})` : ''}${kids.length ? ` [${kids.map((k) => `${k.id}: ${k.name}`).join('，')}]` : ''}`
+    })
+    .join('；')
+}
 
 export async function buildContext() {
   const [cats, accs] = await Promise.all([db.categories.orderBy('order').toArray(), db.accounts.orderBy('order').toArray()])
@@ -25,8 +36,8 @@ export async function buildContext() {
     nickname ? `用户昵称：${nickname}` : '',
     debts.length ? '未结清往来：' + debts.slice(0, 8).map(([p, v]) => (v > 0 ? `${p} 欠用户 ${v}` : `用户欠 ${p} ${-v}`)).join('，') : '',
     '',
-    '支出分类（id: 名称）：' + cats.filter((c) => c.type === 'expense' && !c.hidden).map((c) => `${c.id}: ${c.name}${c.budget ? `(预算${c.budget})` : ''}`).join('，'),
-    '收入分类（id: 名称）：' + cats.filter((c) => c.type === 'income' && !c.hidden).map((c) => `${c.id}: ${c.name}`).join('，'),
+    '支出分类（id: 名称，[] 内为子分类，记账时优先选最具体的子分类）：' + catTree(cats, 'expense'),
+    '收入分类（id: 名称）：' + catTree(cats, 'income'),
     '账户（id: 名称）：' + accs.filter((a) => !a.archived).map((a) => `${a.id}: ${a.name}`).join('，') + `；默认账户 ${defaultAccountId}`,
   ]
   return lines.filter((l) => l !== undefined).join('\n')

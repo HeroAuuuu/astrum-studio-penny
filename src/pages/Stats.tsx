@@ -13,7 +13,8 @@ import { CalendarHeat, CategoryDonut, DailyBars, TrendBars } from '../components
 import { TxRow } from '../components/TxList'
 import { ShareCardButton } from '../components/ShareCardButton'
 import { db, type Transaction } from '../lib/db'
-import { useCategoryMap, usePeriod, useRangeTx } from '../lib/hooks'
+import { useCategoryMap, useParentMap, usePeriod, useRangeTx } from '../lib/hooks'
+import { rollup } from '../lib/categories'
 import { currentPeriodKey, dayjs, fmt, periodOf, round2, shiftPeriod } from '../lib/format'
 import { dailySeries, incomeByCategory, periodProgress, summarize } from '../lib/stats'
 import { aiReady } from '../lib/ai/client'
@@ -36,7 +37,9 @@ export default function Stats() {
   const days = prog.elapsed || p.days
   const activeDays = [...s.byDay.values()].filter((d) => d.expense > 0).length
   const incomeCats = useMemo(() => incomeByCategory(txs ?? []).map((c) => ({ ...c, count: (txs ?? []).filter((t) => t.type === 'income' && t.categoryId === c.id).length })), [txs])
-  const ranking = kind === 'expense' ? s.byCategory : incomeCats
+  const pm = useParentMap()
+  const byTop = useMemo(() => rollup(s.byCategory, pm), [s, pm])
+  const ranking = kind === 'expense' ? byTop : rollup(incomeCats, pm)
   const rankTotal = kind === 'expense' ? s.expense : s.income
 
   const trend = useLiveQuery(async () => {
@@ -75,7 +78,7 @@ export default function Stats() {
                         { label: '结余', value: fmt(s.balance, { sign: true }) },
                         { label: '日均', value: fmt(round2(s.expense / days)) },
                       ],
-                      categories: s.byCategory.slice(0, 5).map((r) => ({ name: cmap.get(r.id)?.name ?? '其他', amount: fmt(r.amount), share: s.expense ? r.amount / s.expense : 0, color: cmap.get(r.id)?.color ?? '#a8a29e' })),
+                      categories: byTop.slice(0, 5).map((r) => ({ name: cmap.get(r.id)?.name ?? '其他', amount: fmt(r.amount), share: s.expense ? r.amount / s.expense : 0, color: cmap.get(r.id)?.color ?? '#a8a29e' })),
                       facts: [
                         { label: '记账笔数', value: `${s.count} 笔` },
                         { label: '有消费的天数', value: `${activeDays} 天` },
@@ -143,6 +146,20 @@ export default function Stats() {
                         </div>
                         <span className="w-9 text-right text-[11.5px] text-muted">{Math.round(share * 100)}%</span>
                       </div>
+                      {r.children.length > 0 && (
+                        <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11.5px] text-muted">
+                          {r.children.map((ch) => (
+                            <span key={ch.id}>
+                              {cmap.get(ch.id)?.name} <span className="num text-fg-2">{fmt(ch.amount)}</span>
+                            </span>
+                          ))}
+                          {r.amount - r.children.reduce((a, ch) => a + ch.amount, 0) > 0.001 && (
+                            <span>
+                              未细分 <span className="num text-fg-2">{fmt(round2(r.amount - r.children.reduce((a, ch) => a + ch.amount, 0)))}</span>
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </button>
                 )
@@ -154,7 +171,7 @@ export default function Stats() {
         </Card>
         <Card className="p-5 lg:col-span-5">
           <CardTitle>支出构成</CardTitle>
-          {s.byCategory.length ? <CategoryDonut data={s.byCategory} cats={cmap} total={s.expense} onSelect={(id) => nav(`/bills?cat=${id}&p=${key}`)} /> : <div className="py-10 text-center text-[13px] text-muted">暂无支出</div>}
+          {byTop.length ? <CategoryDonut data={byTop} cats={cmap} total={s.expense} onSelect={(id) => nav(`/bills?cat=${id}&p=${key}`)} /> : <div className="py-10 text-center text-[13px] text-muted">暂无支出</div>}
         </Card>
 
         <Card className="p-5 lg:col-span-12">

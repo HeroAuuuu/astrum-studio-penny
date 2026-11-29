@@ -96,11 +96,12 @@ export function guessCategory(
   const n = note.trim()
   if (!n) return
   if (history?.has(n)) return history.get(n)
-  let best: { id: string; len: number } | undefined
+  let best: { id: string; len: number; child: boolean } | undefined
   for (const c of cats) {
     if (c.type !== type || c.hidden) continue
     for (const k of [c.name, ...(c.keywords ?? [])]) {
-      if (k && n.toLowerCase().includes(k.toLowerCase()) && (!best || k.length > best.len)) best = { id: c.id, len: k.length }
+      if (k && n.toLowerCase().includes(k.toLowerCase()) && (!best || k.length > best.len || (k.length === best.len && c.parentId && !best.child)))
+        best = { id: c.id, len: k.length, child: !!c.parentId }
     }
   }
   return best?.id

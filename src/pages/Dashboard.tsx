@@ -8,12 +8,13 @@ import { MonthSwitcher } from '../components/MonthSwitcher'
 import { AnimatedNumber, Badge, Button, Card, CardTitle, Empty, Progress } from '../components/ui'
 import { toast } from '../components/ui/overlay'
 import { Ring } from '../components/charts/Ring'
+import { rollup, spentFor } from '../lib/categories'
 
 const PaceChart = lazy(() => import('../components/charts').then((m) => ({ default: m.PaceChart })))
 const CategoryDonut = lazy(() => import('../components/charts').then((m) => ({ default: m.CategoryDonut })))
 const ChartSkeleton = ({ h = 180 }: { h?: number }) => <div className="shimmer rounded-xl" style={{ height: h }} />
 import { TxGroups } from '../components/TxList'
-import { useStreak, useAllTxCount, useBudgetTotal, useCategoryMap, useCategories, usePeriod, useRangeTx } from '../lib/hooks'
+import { useStreak, useParentMap, useAllTxCount, useBudgetTotal, useCategoryMap, useCategories, usePeriod, useRangeTx } from '../lib/hooks'
 import { currentPeriodKey, dayjs, fmt, round2, shiftPeriod, today } from '../lib/format'
 import { dailySeries, periodProgress, summarize } from '../lib/stats'
 import { useUI } from '../store/ui'
@@ -46,6 +47,7 @@ export default function Dashboard() {
   const set = useSettings((s) => s.set)
   const nav = useNavigate()
   const streak = useStreak()
+  const pm = useParentMap()
 
   const s = useMemo(() => summarize(txs ?? []), [txs])
   const ps = useMemo(() => summarize(prevTxs ?? []), [prevTxs])
@@ -63,7 +65,8 @@ export default function Dashboard() {
   const diff = ps.expense ? (s.expense - ps.expense) / ps.expense : 0
   const loading = txs === undefined
 
-  const catBudgets = cats.filter((c) => c.type === 'expense' && c.budget)
+  const catBudgets = cats.filter((c) => c.type === 'expense' && c.budget && !c.parentId)
+  const byTop = useMemo(() => rollup(s.byCategory, pm), [s, pm])
 
   return (
     <Page>
@@ -216,7 +219,7 @@ export default function Dashboard() {
                 {catBudgets.length > 0 && (
                   <div className="mt-4 space-y-3 border-t border-line pt-4">
                     {catBudgets.slice(0, 4).map((c) => {
-                      const spent = s.byCategory.find((x) => x.id === c.id)?.amount ?? 0
+                      const spent = spentFor(c.id, s.byCategory, pm)
                       return (
                         <div key={c.id}>
                           <div className="mb-1 flex justify-between text-[12.5px]">
@@ -252,9 +255,9 @@ export default function Dashboard() {
           {/* Donut */}
           <Card className="p-5 lg:col-span-4">
             <CardTitle action={<Link to="/stats" className="text-[12.5px] text-accent">详细统计</Link>}>支出构成</CardTitle>
-            {s.byCategory.length ? (
+            {byTop.length ? (
               <Suspense fallback={<ChartSkeleton h={220} />}>
-                <CategoryDonut data={s.byCategory} cats={cmap} total={s.expense} onSelect={(id) => nav(`/bills?cat=${id}&p=${key}`)} />
+                <CategoryDonut data={byTop} cats={cmap} total={s.expense} onSelect={(id) => nav(`/bills?cat=${id}&p=${key}`)} />
               </Suspense>
             ) : (
               <div className="py-10 text-center text-[13px] text-muted">暂无支出</div>

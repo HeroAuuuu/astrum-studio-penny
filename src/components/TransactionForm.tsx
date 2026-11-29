@@ -13,6 +13,7 @@ import { dayjs, fmt, nowTime, round2, today } from '../lib/format'
 import { guessCategory } from '../lib/stats'
 import { budgetAlerts } from '../lib/alerts'
 import { createDebt, deleteDebt } from '../lib/debts'
+import { childrenOf } from '../lib/categories'
 
 function evalExpr(expr: string): number {
   const parts = expr.match(/[+-]?[^+-]+/g) ?? []
@@ -60,7 +61,9 @@ export function TransactionForm() {
     buildHistory().then((h) => (history.current = h))
   }, [form.open]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const list = useMemo(() => cats.filter((c) => c.type === (type === 'income' ? 'income' : 'expense') && !c.hidden), [cats, type])
+  const allOfType = useMemo(() => cats.filter((c) => c.type === (type === 'income' ? 'income' : 'expense') && !c.hidden), [cats, type])
+  /** the grid shows top-level categories; sub-categories appear as chips under the selected parent */
+  const list = useMemo(() => allOfType.filter((c) => !c.parentId), [allOfType])
   const activeAccs = accs.filter((a) => !a.archived)
 
   // default category & smart suggestion
@@ -74,13 +77,13 @@ export function TransactionForm() {
         return
       }
     }
-    if (!list.find((c) => c.id === categoryId)) setCategoryId(list[0]?.id ?? '')
+    if (!allOfType.find((c) => c.id === categoryId)) setCategoryId(list[0]?.id ?? '')
   }, [note, type, list]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // keep the selected (possibly auto-matched) category visible in the scrollable grid
   const gridRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    const el = gridRef.current?.querySelector<HTMLElement>(`[data-cat="${categoryId}"]`)
+    const el = gridRef.current?.querySelector<HTMLElement>(`[data-cat="${topCat?.id ?? categoryId}"]`)
     const grid = gridRef.current
     if (!el || !grid) return
     const top = el.offsetTop - grid.offsetTop
@@ -198,6 +201,8 @@ export function TransactionForm() {
   }
 
   const cat = cats.find((c) => c.id === categoryId)
+  const topCat = cat?.parentId ? cats.find((c) => c.id === cat.parentId) : cat
+  const subs = topCat ? childrenOf(topCat.id, cats) : []
   const tone = type === 'income' ? 'text-income' : type === 'expense' ? 'text-fg' : 'text-accent'
   const dateLabel = date === today() ? '今天' : date === dayjs().subtract(1, 'day').format('YYYY-MM-DD') ? '昨天' : dayjs(date).format('M月D日')
 
@@ -259,10 +264,10 @@ export function TransactionForm() {
               }}
               className="group flex flex-col items-center gap-1 rounded-xl py-1 outline-none"
             >
-              <span className={clsx('rounded-[15px] p-0.5 transition', categoryId === c.id ? 'ring-2' : 'ring-0 group-hover:scale-105')} style={{ ['--tw-ring-color' as string]: c.color }}>
+              <span className={clsx('rounded-[15px] p-0.5 transition', topCat?.id === c.id ? 'ring-2' : 'ring-0 group-hover:scale-105')} style={{ ['--tw-ring-color' as string]: c.color }}>
                 <CategoryIcon icon={c.icon} color={c.color} />
               </span>
-              <span className={clsx('text-[11.5px] leading-tight', categoryId === c.id ? 'font-semibold text-fg' : 'text-fg-2')}>{c.name}</span>
+              <span className={clsx('text-[11.5px] leading-tight', topCat?.id === c.id ? 'font-semibold text-fg' : 'text-fg-2')}>{c.name}</span>
             </button>
           ))}
         </div>
@@ -271,6 +276,24 @@ export function TransactionForm() {
           <AccountPick label="转出" value={accountId} onChange={setAccountId} accs={activeAccs} />
           <ArrowRightLeft className="size-4 text-muted" />
           <AccountPick label="转入" value={toAccountId} onChange={setToAccountId} accs={activeAccs.filter((a) => a.id !== accountId)} />
+        </div>
+      )}
+
+      {type !== 'transfer' && topCat && subs.length > 0 && (
+        <div className="no-scrollbar -mx-1 mt-2 flex gap-1.5 overflow-x-auto px-1">
+          {[{ id: topCat.id, name: `全部${topCat.name}` }, ...subs].map((sc) => (
+            <button
+              key={sc.id}
+              type="button"
+              onClick={() => {
+                setCategoryId(sc.id)
+                setCatTouched(true)
+              }}
+              className={clsx('h-7 shrink-0 rounded-full border px-3 text-[12.5px] transition', categoryId === sc.id ? 'border-fg bg-fg text-bg' : 'border-line text-fg-2 hover:border-line-strong')}
+            >
+              {sc.name}
+            </button>
+          ))}
         </div>
       )}
 

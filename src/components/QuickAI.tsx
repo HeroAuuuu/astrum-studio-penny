@@ -210,7 +210,8 @@ export function QuickAI() {
             <AnimatePresence initial>
               {drafts.map((d, i) => {
                 const c = d.categoryId ? cmap.get(d.categoryId) : undefined
-                const opts = cats.filter((x) => x.type === (d.type === 'income' ? 'income' : 'expense'))
+                const ofType = cats.filter((x) => x.type === (d.type === 'income' ? 'income' : 'expense') && !x.hidden)
+                const opts = ofType.filter((x) => !x.parentId).flatMap((x) => [x, ...ofType.filter((y) => y.parentId === x.id).map((y) => ({ ...y, name: `　${x.name} · ${y.name}` }))])
                 return (
                   <motion.div
                     key={i}

@@ -4,7 +4,7 @@ import { db, setMeta, getMeta } from './db'
 type C = Omit<Category, 'order' | 'type'>
 
 const EXPENSE: C[] = [
-  { id: 'food', name: '三餐', icon: 'Utensils', color: '#cc6a3d', keywords: ['食堂', '早餐', '早饭', '午饭', '午餐', '晚饭', '晚餐', '饭', '面', '粉', '麻辣烫', '盖饭', '米线', '包子', '饺子', '快餐', '餐'] },
+  { id: 'food', name: '三餐', icon: 'Utensils', color: '#cc6a3d', keywords: ['食堂', '饭', '面', '粉', '麻辣烫', '盖饭', '米线', '饺子', '快餐', '餐'] },
   { id: 'takeout', name: '外卖', icon: 'Package', color: '#c9932a', keywords: ['外卖', '美团', '饿了么', '配送'] },
   { id: 'drink', name: '奶茶咖啡', icon: 'CupSoda', color: '#c06c90', keywords: ['奶茶', '咖啡', '瑞幸', '星巴克', '蜜雪', '喜茶', '茶百道', '古茗', '霸王茶姬', '库迪', '饮料', '可乐', '果茶'] },
   { id: 'snack', name: '零食水果', icon: 'Apple', color: '#a85446', keywords: ['零食', '水果', '超市', '便利店', '小卖部', '面包', '蛋糕', '冰淇淋', '雪糕', '辣条'] },
@@ -24,6 +24,14 @@ const EXPENSE: C[] = [
   { id: 'travel', name: '旅行', icon: 'Plane', color: '#3f7fa8', keywords: ['旅游', '旅行', '酒店', '民宿', '景点'] },
   { id: 'digital', name: '数码', icon: 'Laptop', color: '#6b6b72', keywords: ['电脑', '耳机', '键盘', '鼠标', '数据线', '充电器', '手机壳'] },
   { id: 'other-e', name: '其他', icon: 'Tag', color: '#8f8a84', keywords: [] },
+]
+
+/** Default sub-categories of 三餐 (parentId 'food'). */
+export const MEAL_CHILDREN: Omit<Category, 'order' | 'type' | 'color' | 'parentId'>[] = [
+  { id: 'breakfast', name: '早餐', icon: 'Coffee', keywords: ['早餐', '早饭', '早点', '包子', '豆浆', '油条', '煎饼', '鸡蛋饼'] },
+  { id: 'lunch', name: '午餐', icon: 'Utensils', keywords: ['午餐', '午饭', '中饭', '中午'] },
+  { id: 'dinner', name: '晚餐', icon: 'Soup', keywords: ['晚餐', '晚饭', '晚上吃'] },
+  { id: 'supper', name: '夜宵', icon: 'Pizza', keywords: ['夜宵', '宵夜', '夜市'] },
 ]
 
 const INCOME: C[] = [
@@ -55,6 +63,7 @@ export async function ensureSeed() {
     if ((await db.categories.count()) === 0) {
       await db.categories.bulkPut([
         ...EXPENSE.map((c, i) => ({ ...c, type: 'expense' as const, order: i })),
+        ...MEAL_CHILDREN.map((c, i) => ({ ...c, type: 'expense' as const, parentId: 'food', color: '#cc6a3d', order: 100 + i })),
         ...INCOME.map((c, i) => ({ ...c, type: 'income' as const, order: i })),
       ])
     }

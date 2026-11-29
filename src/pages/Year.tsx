@@ -12,7 +12,8 @@ import { toast } from '../components/ui/overlay'
 import { TrendBars } from '../components/charts'
 import { ShareCardButton } from '../components/ShareCardButton'
 import { db, type Transaction } from '../lib/db'
-import { useCategoryMap } from '../lib/hooks'
+import { useCategoryMap, useParentMap } from '../lib/hooks'
+import { rollup } from '../lib/categories'
 import { dayjs, fmt, round2, today } from '../lib/format'
 import { summarize } from '../lib/stats'
 import { aiReady } from '../lib/ai/client'
@@ -99,7 +100,9 @@ export default function Year() {
   }, [])
   const cmap = useCategoryMap()
   const nav = useNavigate()
+  const pm = useParentMap()
   const a = useMemo(() => (txs ? analyse(year, txs) : null), [year, txs])
+  const byTop = useMemo(() => (a ? rollup(a.s.byCategory, pm) : []), [a, pm])
 
   const switcher = (
     <div className="flex items-center rounded-xl border border-line bg-surface p-0.5 shadow-card">
@@ -134,7 +137,7 @@ export default function Year() {
                         { label: '结余', value: fmt(a.s.balance, { sign: true }) },
                         { label: '记账天数', value: `${a.recordedDays} 天` },
                       ],
-                      categories: a.s.byCategory.slice(0, 5).map((r) => ({ name: cmap.get(r.id)?.name ?? '其他', amount: fmt(r.amount), share: a.s.expense ? r.amount / a.s.expense : 0, color: cmap.get(r.id)?.color ?? '#a8a29e' })),
+                      categories: byTop.slice(0, 5).map((r) => ({ name: cmap.get(r.id)?.name ?? '其他', amount: fmt(r.amount), share: a.s.expense ? r.amount / a.s.expense : 0, color: cmap.get(r.id)?.color ?? '#a8a29e' })),
                       facts: [
                         { label: '奶茶咖啡', value: `${a.drink.n} 杯` },
                         { label: '外卖', value: `${a.takeout.n} 单` },
@@ -193,7 +196,7 @@ export default function Year() {
           <Card className="p-5 lg:col-span-7">
             <CardTitle action={<button onClick={() => nav('/stats')} className="text-[12.5px] text-muted hover:text-fg">按月查看</button>}>钱都花在了哪</CardTitle>
             <div className="space-y-1">
-              {a.s.byCategory.slice(0, 8).map((r, i) => {
+              {byTop.slice(0, 8).map((r, i) => {
                 const c = cmap.get(r.id)
                 const share = a.s.expense ? r.amount / a.s.expense : 0
                 return (

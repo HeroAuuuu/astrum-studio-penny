@@ -8,6 +8,7 @@ import { Button, Card, CardTitle, CategoryIcon, Empty, Field, Input, Progress, S
 import { Sheet, toast, confirmDialog } from '../components/ui/overlay'
 import { Ring } from '../components/charts/Ring'
 import { DebtsCard } from '../components/DebtsCard'
+import { parentMapOf, spentFor } from '../lib/categories'
 import { db, setMeta, uid, type Goal, type Recurring } from '../lib/db'
 import { useAccountBalances, useAccounts, useBudgetTotal, useCategories, usePeriod, useRangeTx } from '../lib/hooks'
 import { currentPeriodKey, dayjs, fmt, round2, today } from '../lib/format'
@@ -40,7 +41,8 @@ function BudgetCard() {
   const s = useMemo(() => summarize(txs ?? []), [txs])
   const [v, setV] = useState('')
   useEffect(() => setV(total ? String(total) : ''), [total])
-  const exp = cats.filter((c) => c.type === 'expense' && !c.hidden)
+  const exp = cats.filter((c) => c.type === 'expense' && !c.hidden && !c.parentId)
+  const pm = useMemo(() => parentMapOf(cats), [cats])
   const allocated = exp.reduce((a, c) => a + (c.budget ?? 0), 0)
   const quick = [800, 1200, 1500, 2000, 2500, 3000]
 
@@ -87,7 +89,7 @@ function BudgetCard() {
       <p className="mt-1 text-[12px] text-muted">给容易超支的分类（外卖、奶茶、网购…）单独设上限，超了首页会提醒你。</p>
       <div className="mt-3 space-y-2">
         {exp.map((c) => {
-          const spent = s.byCategory.find((x) => x.id === c.id)?.amount ?? 0
+          const spent = spentFor(c.id, s.byCategory, pm)
           return (
             <div key={c.id} className="flex items-center gap-3 rounded-xl px-1 py-1">
               <CategoryIcon icon={c.icon} color={c.color} size="sm" />

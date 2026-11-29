@@ -6,6 +6,7 @@ import { useSettings } from '../../store/settings'
 import { runAI, extractJSON, resolveConfig } from './client'
 import { buildContext, personaPrompt } from './context'
 import { getPreset } from './providers'
+import { parentMapOf, rollup, spentFor } from '../categories'
 
 const DRAFT_SCHEMA = `只输出 JSON，不要任何解释，格式：
 {"items":[{"type":"expense|income|transfer","amount":12.5,"category_id":"分类id","account_id":"账户id","to_account_id":"仅转账","date":"YYYY-MM-DD","time":"HH:mm(可选)","note":"简短备注，如店名/物品"}]}`
@@ -76,7 +77,7 @@ async function periodDigest(key: string) {
   const ps = summarize(ptxs)
   const budget = await getMeta<number>('budget.total', 0)
   const prog = periodProgress(p)
-  const prevBy = new Map(ps.byCategory.map((c) => [c.id, c.amount]))
+  const pm = parentMapOf(cats)
   const wd = new Map<string, number>()
   for (const t of txs) if (t.type === 'expense') wd.set(dayjs(t.date).format('dd'), (wd.get(dayjs(t.date).format('dd')) ?? 0) + t.amount)
   const noteFreq = new Map<string, { n: number; amt: number }>()
@@ -97,13 +98,14 @@ async function periodDigest(key: string) {
     tx_count: s.count,
     daily_avg: round2(s.expense / Math.max(prog.elapsed || p.days, 1)),
     prev_period: { expense: ps.expense, income: ps.income },
-    categories: s.byCategory.map((c) => ({
+    categories: rollup(s.byCategory, pm).map((c) => ({
       name: cn.get(c.id),
       amount: c.amount,
       count: c.count,
       share: s.expense ? `${Math.round((c.amount / s.expense) * 100)}%` : '0%',
-      prev: prevBy.get(c.id) ?? 0,
+      prev: spentFor(c.id, ps.byCategory, pm),
       budget: cats.find((x) => x.id === c.id)?.budget,
+      ...(c.children.length ? { breakdown: c.children.map((k) => `${cn.get(k.id)} ${k.amount}`) } : {}),
     })),
     income_sources: incomeByCategory(txs).map((c) => ({ name: cn.get(c.id), amount: c.amount })),
     by_weekday: Object.fromEntries([...wd.entries()].map(([k, v]) => [k, round2(v)])),
@@ -185,7 +187,7 @@ export async function yearDigest(year: number) {
     balance: s.balance,
     count: s.count,
     months: months.filter((m) => m.expense || m.income),
-    top_categories: s.byCategory.slice(0, 8).map((c) => ({ name: cn.get(c.id), amount: c.amount, count: c.count, share: s.expense ? `${Math.round((c.amount / s.expense) * 100)}%` : '0%' })),
+    top_categories: rollup(s.byCategory, parentMapOf(cats)).slice(0, 8).map((c) => ({ name: cn.get(c.id), amount: c.amount, count: c.count, share: s.expense ? `${Math.round((c.amount / s.expense) * 100)}%` : '0%' })),
     biggest: s.biggest ? `${s.biggest.date} ${s.biggest.note || cn.get(s.biggest.categoryId)} ¥${s.biggest.amount}` : null,
     frequent: [...notes.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 6).map(([k, v]) => `${k}：${v.n} 次共 ¥${round2(v.amt)}`),
   }

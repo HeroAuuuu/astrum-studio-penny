@@ -1,5 +1,6 @@
 import { db, getMeta, setMeta, uid, type Debt, type Transaction } from '../db'
 import { createDebt, netByPerson, outstanding, repayDebt } from '../debts'
+import { fullName, parentMapOf, spentFor, withChildren } from '../categories'
 import { dayjs, periodOf, currentPeriodKey, round2 } from '../format'
 import { summarize, periodProgress } from '../stats'
 import { addTxs, deleteTxs, updateTx, type TxDraft } from '../tx'
@@ -38,7 +39,7 @@ export const TOOLS: ToolDef[] = [
       properties: {
         start_date: dateProp,
         end_date: dateProp,
-        group_by: { type: 'string', enum: ['category', 'day', 'week', 'month', 'account', 'weekday', 'tag', 'none'] },
+        group_by: { type: 'string', enum: ['category', 'subcategory', 'day', 'week', 'month', 'account', 'weekday', 'tag', 'none'], description: 'category 按一级分类汇总（子分类并入上级），subcategory 按最细分类' },
         type: { type: 'string', enum: ['expense', 'income'], description: '分组统计的收支类型，默认 expense' },
       },
       required: ['start_date', 'end_date'],
@@ -208,8 +209,11 @@ const compact = (t: Transaction, cats: Map<string, string>, accs: Map<string, st
 
 async function names() {
   const [cats, accs] = await Promise.all([db.categories.toArray(), db.accounts.toArray()])
+  const cmap = new Map(cats.map((c) => [c.id, c]))
   return {
-    cats: new Map(cats.map((c) => [c.id, c.name])),
+    cats: new Map(cats.map((c) => [c.id, fullName(c.id, cmap)])),
+    top: new Map(cats.map((c) => [c.id, c.parentId ?? c.id])),
+    all: cats,
     accs: new Map(accs.map((a) => [a.id, a.name])),
     catIds: new Set(cats.map((c) => c.id)),
     accIds: new Set(accs.map((a) => a.id)),
@@ -226,7 +230,10 @@ export async function execTool(callId: string, name: string, a: Args, ctx: ToolC
     case 'query_transactions': {
       let list = await rangeTx(a.start_date, a.end_date)
       if (a.type) list = list.filter((t) => t.type === a.type)
-      if (a.category_ids?.length) list = list.filter((t) => a.category_ids.includes(t.categoryId))
+      if (a.category_ids?.length) {
+        const ids = new Set<string>((a.category_ids as string[]).flatMap((id) => withChildren(id, n.all)))
+        list = list.filter((t) => ids.has(t.categoryId))
+      }
       if (a.account_id) list = list.filter((t) => t.accountId === a.account_id || t.toAccountId === a.account_id)
       if (a.keyword) {
         const k = String(a.keyword).toLowerCase()
@@ -251,7 +258,8 @@ export async function execTool(callId: string, name: string, a: Args, ctx: ToolC
           if (t.type !== type) continue
           const d = dayjs(t.date)
           const keys =
-            g === 'category' ? [n.cats.get(t.categoryId) ?? t.categoryId]
+            g === 'category' ? [n.cats.get(n.top.get(t.categoryId) ?? t.categoryId) ?? t.categoryId]
+            : g === 'subcategory' ? [n.cats.get(t.categoryId) ?? t.categoryId]
             : g === 'day' ? [t.date]
             : g === 'week' ? [d.startOf('week').format('YYYY-MM-DD') + ' 周']
             : g === 'month' ? [d.format('YYYY-MM')]
@@ -339,7 +347,7 @@ export async function execTool(callId: string, name: string, a: Args, ctx: ToolC
       const total = await getMeta<number>('budget.total', 0)
       const prog = periodProgress(p)
       const cats = await db.categories.toArray()
-      const spentBy = new Map(s.byCategory.map((c) => [c.id, c.amount]))
+      const pm = parentMapOf(cats)
       return {
         output: {
           period: `${p.start} ~ ${p.end}`,
@@ -351,7 +359,7 @@ export async function execTool(callId: string, name: string, a: Args, ctx: ToolC
           days_remaining: prog.remaining,
           daily_allowance: total && prog.remaining ? round2(Math.max(total - s.expense, 0) / prog.remaining) : null,
           pace: total ? `${Math.round((s.expense / total) * 100)}% 预算 / ${Math.round((prog.elapsed / p.days) * 100)}% 时间` : null,
-          categories: cats.filter((c) => c.budget).map((c) => ({ category: c.name, budget: c.budget, spent: spentBy.get(c.id) ?? 0 })),
+          categories: cats.filter((c) => c.budget).map((c) => ({ category: c.name, budget: c.budget, spent: spentFor(c.id, s.byCategory, pm) })),
         },
       }
     }

@@ -33,7 +33,7 @@ export default function Bills() {
   const list = useMemo(() => {
     let l = all ?? []
     if (type !== 'all') l = l.filter((t) => t.type === type)
-    if (cat) l = l.filter((t) => t.categoryId === cat)
+    if (cat) l = l.filter((t) => t.categoryId === cat || cmap.get(t.categoryId)?.parentId === cat)
     if (acc) l = l.filter((t) => t.accountId === acc || t.toAccountId === acc)
     if (q.trim()) {
       const k = q.trim().toLowerCase()
@@ -101,7 +101,7 @@ export default function Bills() {
           <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5">
             <Chip active={!cat} onClick={() => setCat('')}>全部分类</Chip>
             {cats
-              .filter((c) => type === 'all' || c.type === type)
+              .filter((c) => (type === 'all' || c.type === type) && (!c.parentId || c.parentId === cat || cmap.get(cat)?.parentId === c.parentId))
               .map((c) => (
                 <Chip key={c.id} active={cat === c.id} onClick={() => setCat(cat === c.id ? '' : c.id)}>
                   <CategoryIcon icon={c.icon} color={c.color} size="sm" className="!size-5 !rounded-md" />

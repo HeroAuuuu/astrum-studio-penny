@@ -3,11 +3,17 @@ import { useMemo } from 'react'
 import { db, getMeta, type Account, type Category, type Transaction } from './db'
 import { dayjs, periodOf, type Period } from './format'
 import { useSettings } from '../store/settings'
+import { parentMapOf } from './categories'
 
 const EMPTY: never[] = []
 
 export function useCategories() {
   return useLiveQuery(() => db.categories.orderBy('order').toArray(), [], EMPTY as Category[])
+}
+
+export function useParentMap() {
+  const cats = useCategories()
+  return useMemo(() => parentMapOf(cats), [cats])
 }
 
 export function useAccounts() {

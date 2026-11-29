@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie'
+import { MEAL_CHILDREN } from './defaults'
 
 export type TxType = 'expense' | 'income' | 'transfer'
 
@@ -29,6 +30,8 @@ export interface Category {
   budget?: number
   hidden?: boolean
   keywords?: string[]
+  /** one level of nesting: a sub-category points at its parent */
+  parentId?: string
 }
 
 export type AccountKind = 'cash' | 'wechat' | 'alipay' | 'bank' | 'campus' | 'credit' | 'other'
@@ -152,6 +155,15 @@ db.version(1).stores({
 db.version(2).stores({
   debts: 'id, person, kind, settled, createdAt',
 })
+db.version(3)
+  .stores({ categories: 'id, type, order, parentId' })
+  .upgrade(async (tx) => {
+    // give existing ledgers the default 三餐 sub-categories
+    const cats = tx.table('categories')
+    const food = await cats.get('food')
+    if (!food || (await cats.get('breakfast'))) return
+    await cats.bulkPut(MEAL_CHILDREN.map((c, i) => ({ ...c, type: 'expense', parentId: 'food', color: food.color, order: 100 + i })))
+  })
 
 export const uid = () =>
   (crypto.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now().toString(36)).replace(/-/g, '').slice(0, 16)

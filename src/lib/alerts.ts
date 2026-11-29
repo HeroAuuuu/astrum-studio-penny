@@ -1,6 +1,7 @@
 import { db, getMeta, type Transaction } from './db'
 import { currentPeriodKey, fmt, periodOf } from './format'
 import { toast } from '../components/ui/overlay'
+import { parentMapOf } from './categories'
 
 const LEVELS = [1, 0.8]
 
@@ -33,10 +34,12 @@ export async function budgetAlerts(added: Transaction[]) {
     if (l === 1) msgs.push(`本月预算已超支 ${fmt(after - total)}`)
     else if (l) msgs.push(`本月预算已用 ${Math.round((after / total) * 100)}%，还剩 ${fmt(total - after)}`)
   }
+  const pm = parentMapOf(cats)
+  const inCat = (catId: string, id: string) => catId === id || pm.get(catId) === id
   for (const c of cats) {
-    if (!c.budget || !fresh.some((t) => t.categoryId === c.id)) continue
-    const a = exp.filter((t) => t.categoryId === c.id).reduce((s, t) => s + t.amount, 0)
-    const b = a - exp.filter((t) => t.categoryId === c.id && ids.has(t.id)).reduce((s, t) => s + t.amount, 0)
+    if (!c.budget || !fresh.some((t) => inCat(t.categoryId, c.id))) continue
+    const a = exp.filter((t) => inCat(t.categoryId, c.id)).reduce((s, t) => s + t.amount, 0)
+    const b = a - exp.filter((t) => inCat(t.categoryId, c.id) && ids.has(t.id)).reduce((s, t) => s + t.amount, 0)
     const l = crossed(b, a, c.budget)
     if (l === 1) msgs.push(`「${c.name}」超出预算 ${fmt(a - c.budget)}`)
     else if (l) msgs.push(`「${c.name}」已用掉预算的 ${Math.round((a / c.budget) * 100)}%`)

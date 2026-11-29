@@ -410,16 +410,40 @@ function CategoryManager({ open, onClose }: { open: boolean; onClose: () => void
             <Plus className="size-4" /> 新分类
           </Button>
         </div>
-        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-          {list.map((c) => (
-            <button key={c.id} onClick={() => setEdit(c)} className={clsx('flex items-center gap-2.5 rounded-xl border border-line p-2 text-left transition hover:border-line-strong', c.hidden && 'opacity-45')}>
-              <CategoryIcon icon={c.icon} color={c.color} size="sm" />
-              <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium">{c.name}</span>
-              {c.hidden && <Badge>隐藏</Badge>}
-            </button>
-          ))}
+        <div className="space-y-1.5">
+          {list
+            .filter((c) => !c.parentId)
+            .map((c) => {
+              const kids = list.filter((k) => k.parentId === c.id)
+              return (
+                <div key={c.id} className="rounded-xl border border-line p-1.5">
+                  <div className="flex items-center gap-1">
+                    <button onClick={() => setEdit(c)} className={clsx('flex min-w-0 flex-1 items-center gap-2.5 rounded-lg p-1 text-left transition hover:bg-surface-2', c.hidden && 'opacity-45')}>
+                      <CategoryIcon icon={c.icon} color={c.color} size="sm" />
+                      <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium">{c.name}</span>
+                      {c.hidden && <Badge>隐藏</Badge>}
+                    </button>
+                    <button
+                      onClick={() => setEdit({ type, icon: c.icon, color: c.color, keywords: [], parentId: c.id })}
+                      className="flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-[12px] text-muted hover:bg-surface-2 hover:text-fg"
+                    >
+                      <Plus className="size-3.5" /> 子分类
+                    </button>
+                  </div>
+                  {kids.length > 0 && (
+                    <div className="mt-1 flex flex-wrap gap-1.5 pl-11">
+                      {kids.map((k) => (
+                        <button key={k.id} onClick={() => setEdit(k)} className={clsx('rounded-full border border-line px-2.5 py-1 text-[12.5px] text-fg-2 hover:border-line-strong', k.hidden && 'opacity-45')}>
+                          {k.name}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
         </div>
-        <p className="mt-3 text-[12px] text-muted">关键词用于智能分类：备注里出现关键词时自动选中该分类。</p>
+        <p className="mt-3 text-[12px] text-muted">关键词用于智能分类：备注里出现关键词时自动选中该分类（子分类优先）。子分类的统计和预算会汇总到一级分类。</p>
       </Sheet>
       <Sheet open={!!edit} onClose={() => setEdit(null)} title={edit?.id ? '编辑分类' : '新分类'} wide>
         {edit && (
@@ -440,6 +464,18 @@ function CategoryManager({ open, onClose }: { open: boolean; onClose: () => void
                 </button>
               ))}
             </div>
+            <Field label="上级分类" hint="设为子分类后，统计和预算会汇总到上级">
+              <Select
+                value={edit.parentId ?? ''}
+                onChange={(v) => setEdit({ ...edit, parentId: v || undefined })}
+                options={[
+                  { value: '', label: '无（作为一级分类）' },
+                  ...cats
+                    .filter((c) => c.type === (edit.type ?? type) && !c.parentId && c.id !== edit.id && !(edit.id && cats.some((k) => k.parentId === edit.id)))
+                    .map((c) => ({ value: c.id, label: c.name })),
+                ]}
+              />
+            </Field>
             <Field label="关键词" hint="用空格分隔">
               <Input value={(edit.keywords ?? []).join(' ')} onChange={(e) => setEdit({ ...edit, keywords: e.target.value.split(/\s+/).filter(Boolean) })} placeholder="例如：瑞幸 星巴克 咖啡" />
             </Field>
@@ -456,6 +492,7 @@ function CategoryManager({ open, onClose }: { open: boolean; onClose: () => void
                   onClick={async () => {
                     const n = await db.transactions.where('categoryId').equals(edit.id!).count()
                     if (n) return toast.error(`该分类下有 ${n} 笔账目，可以选择隐藏`)
+                    if (cats.some((k) => k.parentId === edit.id)) return toast.error('请先删除或移出它的子分类')
                     if (await confirmDialog({ title: `删除分类「${edit.name}」？`, danger: true, okText: '删除' })) {
                       await db.categories.delete(edit.id!)
                       setEdit(null)
@@ -471,7 +508,7 @@ function CategoryManager({ open, onClose }: { open: boolean; onClose: () => void
                 onClick={async () => {
                   if (!edit.name?.trim()) return toast.error('请输入名称')
                   const order = edit.order ?? cats.filter((c) => c.type === edit.type).length
-                  await db.categories.put({ id: edit.id ?? uid(), name: edit.name.trim(), icon: edit.icon ?? 'Tag', color: edit.color ?? PALETTE[0], type: edit.type ?? 'expense', order, budget: edit.budget, hidden: edit.hidden, keywords: edit.keywords })
+                  await db.categories.put({ id: edit.id ?? uid(), name: edit.name.trim(), icon: edit.icon ?? 'Tag', color: edit.color ?? PALETTE[0], type: edit.type ?? type, order, budget: edit.parentId ? undefined : edit.budget, hidden: edit.hidden, keywords: edit.keywords, parentId: edit.parentId })
                   setEdit(null)
                 }}
               >
