@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import ReactMarkdown from 'react-markdown'
+import { MD } from '../components/mdComponents'
 import remarkGfm from 'remark-gfm'
 import {
   ArrowUp, Brain, Check, ChevronDown, ChevronLeft, History, ImagePlus, Loader2, MessageSquarePlus, Square, Trash2, Undo2, Wrench, X, AlertTriangle, Copy, ArrowUpRight, Settings,
@@ -537,7 +538,7 @@ function Message({ m, streaming, onUndo, onRetry }: { m: ChatMessage; streaming:
               if (!pt.text.trim()) return null
               return (
                 <div key={i} className={clsx('md text-fg', streaming && i === m.parts!.length - 1 && 'caret')}>
-                  <ReactMarkdown remarkPlugins={[remarkGfm]}>{pt.text}</ReactMarkdown>
+                  <ReactMarkdown remarkPlugins={[remarkGfm]} components={MD}>{pt.text}</ReactMarkdown>
                 </div>
               )
             })
@@ -551,7 +552,7 @@ function Message({ m, streaming, onUndo, onRetry }: { m: ChatMessage; streaming:
         )}
         {m.content && !m.parts?.length && (
           <div className={clsx('md text-fg', streaming && 'caret')}>
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.content}</ReactMarkdown>
+            <ReactMarkdown remarkPlugins={[remarkGfm]} components={MD}>{m.content}</ReactMarkdown>
           </div>
         )}
         {m.error && (

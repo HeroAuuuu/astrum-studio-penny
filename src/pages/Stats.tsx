@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import ReactMarkdown from 'react-markdown'
+import { MD } from '../components/mdComponents'
 import remarkGfm from 'remark-gfm'
 import { FileText, RefreshCw, Square, Copy, ChevronRight } from 'lucide-react'
 import { Page, PageHeader } from '../components/Layout'
@@ -275,7 +276,7 @@ function ReportCard({ periodKey, hasData }: { periodKey: string; hasData: boolea
         </div>
         {content ? (
           <div className={clsx('md rounded-xl border border-line bg-surface p-4 md:p-5', running && 'caret')}>
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>{content}</ReactMarkdown>
+            <ReactMarkdown remarkPlugins={[remarkGfm]} components={MD}>{content}</ReactMarkdown>
           </div>
         ) : running ? (
           <div className="space-y-2">

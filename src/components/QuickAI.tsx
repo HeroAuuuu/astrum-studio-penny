@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { ImagePlus, PenLine, Trash2, X, Check, Cpu, Zap, ArrowRight } from 'lucide-react'
 import { Sheet, toast } from './ui/overlay'
-import { Button, CategoryIcon } from './ui'
+import { Button, CategoryIcon, Listbox, type Option } from './ui'
 import { useUI } from '../store/ui'
 import { useCategoryMap, useAccountMap, useCategories } from '../lib/hooks'
 import { addTxs, buildHistory, localParse, type TxDraft } from '../lib/tx'
@@ -224,18 +224,13 @@ export function QuickAI() {
                     exit={{ opacity: 0, x: -20 }}
                     className="flex items-center gap-3 rounded-xl border border-line bg-surface p-2.5"
                   >
-                    <label className="relative cursor-pointer">
-                      <CategoryIcon icon={c?.icon ?? 'ArrowRightLeft'} color={c?.color} />
-                      {d.type !== 'transfer' && (
-                        <select value={d.categoryId} onChange={(e) => update(i, { categoryId: e.target.value })} className="absolute inset-0 cursor-pointer opacity-0">
-                          {opts.map((o) => (
-                            <option key={o.id} value={o.id}>
-                              {o.name}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-                    </label>
+                    <CategoryPick
+                      icon={<CategoryIcon icon={c?.icon ?? 'ArrowRightLeft'} color={c?.color} />}
+                      disabled={d.type === 'transfer'}
+                      value={d.categoryId ?? ''}
+                      onChange={(v) => update(i, { categoryId: v })}
+                      options={opts.map((o) => ({ value: o.id, label: o.name.trim().split(' · ').pop()!, depth: o.parentId ? 1 : 0, icon: <span className="size-2 shrink-0 rounded-full" style={{ background: o.color }} /> }))}
+                    />
                     <div className="min-w-0 flex-1">
                       <input value={d.note ?? ''} onChange={(e) => update(i, { note: e.target.value })} className="w-full truncate bg-transparent text-[14px] font-medium outline-none" />
                       <div className="flex items-center gap-1.5 text-[12px] text-muted">
@@ -278,5 +273,18 @@ export function QuickAI() {
         </div>
       )}
     </Sheet>
+  )
+}
+
+function CategoryPick({ icon, value, onChange, options, disabled }: { icon: React.ReactNode; value: string; onChange: (v: string) => void; options: Option[]; disabled?: boolean }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLButtonElement>(null)
+  return (
+    <>
+      <button ref={ref} type="button" disabled={disabled} onClick={() => setOpen((v) => !v)} className="shrink-0 rounded-[13px] transition hover:scale-105 disabled:hover:scale-100" aria-label="修改分类" aria-haspopup="listbox">
+        {icon}
+      </button>
+      <Listbox open={open} onClose={() => setOpen(false)} anchor={ref} value={value} onChange={onChange} options={options} minWidth={200} />
+    </>
   )
 }

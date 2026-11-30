@@ -1,9 +1,9 @@
 import clsx from 'clsx'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowRightLeft, CalendarDays, Copy, Delete, Trash2, Wallet, Hash, Users, Minus, Plus } from 'lucide-react'
+import { ArrowRightLeft, CalendarDays, ChevronDown, Copy, Delete, Trash2, Wallet, Hash, Users, Minus, Plus } from 'lucide-react'
 import { Sheet, toast, confirmDialog } from './ui/overlay'
-import { CategoryIcon, Segmented, Button } from './ui'
+import { CategoryIcon, Segmented, Button, Calendar, Listbox, Popover } from './ui'
 import { useAccounts, useCategories } from '../lib/hooks'
 import { useUI } from '../store/ui'
 import { useSettings } from '../store/settings'
@@ -94,7 +94,10 @@ export function TransactionForm() {
   const [rateErr, setRateErr] = useState('')
   const [manualRate, setManualRate] = useState<string | null>(null)
   const history = useRef<Map<string, string>>(undefined)
-  const dateRef = useRef<HTMLInputElement>(null)
+  const dateRef = useRef<HTMLButtonElement>(null)
+  const accRef = useRef<HTMLButtonElement>(null)
+  const [dateOpen, setDateOpen] = useState(false)
+  const [accOpen, setAccOpen] = useState(false)
   const noteRef = useRef<HTMLInputElement>(null)
 
   const edit = form.edit
@@ -522,30 +525,50 @@ export function TransactionForm() {
           </button>
         )}
         {type !== 'transfer' && (
-          <label className="relative flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-surface-2 pl-2.5 pr-2 text-[13px] text-fg-2">
-            <Wallet className="size-3.5" />
-            <select value={accountId} onChange={(e) => setAccountId(e.target.value)} className="appearance-none bg-transparent pr-1 outline-none">
-              {activeAccs.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <>
+            <button
+              ref={accRef}
+              type="button"
+              onClick={() => setAccOpen((v) => !v)}
+              aria-haspopup="listbox"
+              aria-expanded={accOpen}
+              className={clsx('flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-2.5 text-[13px] text-fg-2 transition', accOpen ? 'bg-surface-3 text-fg' : 'bg-surface-2')}
+            >
+              <Wallet className="size-3.5" />
+              {activeAccs.find((a) => a.id === accountId)?.name ?? '账户'}
+            </button>
+            <Listbox
+              open={accOpen}
+              onClose={() => setAccOpen(false)}
+              anchor={accRef}
+              value={accountId}
+              onChange={setAccountId}
+              minWidth={176}
+              options={activeAccs.map((a) => ({ value: a.id, label: a.name, icon: <CategoryIcon icon={a.icon} color={a.color} size="sm" /> }))}
+            />
+          </>
         )}
-        <button type="button" onClick={() => dateRef.current?.showPicker?.()} className="relative flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-surface-2 px-2.5 text-[13px] text-fg-2">
+        <button
+          ref={dateRef}
+          type="button"
+          onClick={() => setDateOpen((v) => !v)}
+          aria-haspopup="dialog"
+          aria-expanded={dateOpen}
+          className={clsx('flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-2.5 text-[13px] text-fg-2 transition', dateOpen ? 'bg-surface-3 text-fg' : 'bg-surface-2')}
+        >
           <CalendarDays className="size-3.5" />
           {dateLabel}
-          <input
-            ref={dateRef}
-            type="date"
+        </button>
+        <Popover open={dateOpen} onClose={() => setDateOpen(false)} anchor={dateRef} minWidth={0}>
+          <Calendar
             value={date}
             max={dayjs().add(1, 'year').format('YYYY-MM-DD')}
-            onChange={(e) => e.target.value && setDate(e.target.value)}
-            className="absolute inset-0 opacity-0"
-            tabIndex={-1}
+            onChange={(v) => {
+              setDate(v)
+              setDateOpen(false)
+            }}
           />
-        </button>
+        </Popover>
         <div className="relative min-w-0 flex-1">
           <input
             ref={noteRef}
@@ -636,20 +659,20 @@ function Key({ children, onClick, muted, disabled }: { children: React.ReactNode
   )
 }
 
-function AccountPick({ label, value, onChange, accs }: { label: string; value: string; onChange: (v: string) => void; accs: { id: string; name: string }[] }) {
+function AccountPick({ label, value, onChange, accs }: { label: string; value: string; onChange: (v: string) => void; accs: { id: string; name: string; icon: string; color: string }[] }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLButtonElement>(null)
+  const cur = accs.find((a) => a.id === value)
   return (
-    <label className="block rounded-xl bg-surface-2 px-3 py-2">
-      <div className="text-[11px] text-muted">{label}</div>
-      <select value={value} onChange={(e) => onChange(e.target.value)} className="w-full appearance-none bg-transparent text-[15px] font-medium outline-none">
-        <option value="" disabled>
-          选择账户
-        </option>
-        {accs.map((a) => (
-          <option key={a.id} value={a.id}>
-            {a.name}
-          </option>
-        ))}
-      </select>
-    </label>
+    <>
+      <button ref={ref} type="button" onClick={() => setOpen((v) => !v)} aria-haspopup="listbox" aria-expanded={open} className={clsx('block w-full rounded-xl px-3 py-2 text-left transition', open ? 'bg-surface-3' : 'bg-surface-2')}>
+        <div className="text-[11px] text-muted">{label}</div>
+        <div className="flex items-center gap-1">
+          <span className={clsx('min-w-0 flex-1 truncate text-[15px] font-medium', !cur && 'text-muted')}>{cur?.name ?? '选择账户'}</span>
+          <ChevronDown className={clsx('size-3.5 shrink-0 text-muted transition-transform', open && 'rotate-180')} />
+        </div>
+      </button>
+      <Listbox open={open} onClose={() => setOpen(false)} anchor={ref} value={value} onChange={onChange} minWidth={176} options={accs.map((a) => ({ value: a.id, label: a.name, icon: <CategoryIcon icon={a.icon} color={a.color} size="sm" /> }))} />
+    </>
   )
 }

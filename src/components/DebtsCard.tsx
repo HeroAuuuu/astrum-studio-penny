@@ -7,7 +7,7 @@ import { createDebt, deleteDebt, outstanding, repayDebt } from '../lib/debts'
 import { useAccounts } from '../lib/hooks'
 import { dayjs, fmt, round2, today } from '../lib/format'
 import { useSettings } from '../store/settings'
-import { Button, Card, CardTitle, Empty, Field, Input, Segmented, Select } from './ui'
+import { Button, Card, CardTitle, Empty, Field, Input, Segmented, Select, DateField } from './ui'
 import { Sheet, toast, confirmDialog } from './ui/overlay'
 
 export function DebtsCard() {
@@ -161,7 +161,7 @@ function AddDebtSheet({ open, onClose, people }: { open: boolean; onClose: () =>
             <Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" className="num" />
           </Field>
           <Field label="日期">
-            <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+            <DateField value={date} max={today()} onChange={setDate} />
           </Field>
         </div>
         <Field label="资金账户" hint="用于计算余额，不计入收支">

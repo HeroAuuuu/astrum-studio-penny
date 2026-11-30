@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Plus, Target, Repeat, Wallet, PiggyBank, Trash2, CalendarClock, Pause, Play, Wand2 } from 'lucide-react'
 import { useUI } from '../store/ui'
 import { Page, PageHeader } from '../components/Layout'
-import { Button, Card, CardTitle, CategoryIcon, Empty, Field, Input, Progress, Select, Segmented, Badge } from '../components/ui'
+import { Button, Card, CardTitle, CategoryIcon, DateField, Empty, Field, Input, Progress, Select, Segmented, Badge } from '../components/ui'
 import { Sheet, toast, confirmDialog } from '../components/ui/overlay'
 import { Ring } from '../components/charts/Ring'
 import { DebtsCard } from '../components/DebtsCard'
@@ -212,7 +212,7 @@ function GoalsCard() {
               <Field label="目标金额"><Input inputMode="decimal" value={edit.target ?? ''} onChange={(e) => setEdit({ ...edit, target: parseFloat(e.target.value) || 0 })} /></Field>
               <Field label="已存"><Input inputMode="decimal" value={edit.saved ?? ''} onChange={(e) => setEdit({ ...edit, saved: parseFloat(e.target.value) || 0 })} /></Field>
             </div>
-            <Field label="截止日期" hint="可选"><Input type="date" value={edit.deadline ?? ''} onChange={(e) => setEdit({ ...edit, deadline: e.target.value || undefined })} /></Field>
+            <Field label="截止日期" hint="可选"><DateField value={edit.deadline ?? ''} min={today()} clearable placeholder="不设截止日期" onChange={(v) => setEdit({ ...edit, deadline: v || undefined })} /></Field>
             <div className="flex flex-wrap gap-2">
               {PALETTE.slice(0, 12).map((c) => (
                 <button key={c} onClick={() => setEdit({ ...edit, color: c })} className={clsx('size-7 rounded-full transition', edit.color === c && 'ring-2 ring-offset-2 ring-offset-surface')} style={{ background: c, ['--tw-ring-color' as string]: c }} />
@@ -327,7 +327,7 @@ function RecurringCard() {
                 <Select value={edit.accountId ?? ''} onChange={(v) => setEdit({ ...edit, accountId: v })} options={accs.map((a) => ({ value: a.id, label: a.name }))} />
               </Field>
             </div>
-            <Field label="下次日期"><Input type="date" value={edit.nextDate ?? today()} onChange={(e) => setEdit({ ...edit, nextDate: e.target.value })} /></Field>
+            <Field label="下次日期"><DateField value={edit.nextDate ?? today()} onChange={(v) => setEdit({ ...edit, nextDate: v })} /></Field>
             <div className="flex gap-2 pt-2">
               {edit.id && (
                 <>
