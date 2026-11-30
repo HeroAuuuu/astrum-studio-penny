@@ -268,8 +268,10 @@ export async function purchaseOptions(env) {
   const list = Object.entries(learned)
     .map(([id, s]) => ({ id, name: String(s.name || '会员').replace(/^.*?会员\s*/, '') || s.name, price: s.price ? `¥${Number(s.price).toFixed(2).replace(/\.00$/, '')}` : '', days: s.days ?? 0, desc: '', url: skuLink(id) }))
     .sort((a, b) => (a.days || 1e9) - (b.days || 1e9))
-  if (list.length) return list
-  return [{ id: item, name: '开通会员', price: '', days: 0, desc: '月卡 / 年卡 / 永久', url: `${AFDIAN_SITE}/item/${item}` }]
+  const page = { id: item, name: list.length ? '其它规格' : '开通会员', price: '', days: 0, desc: list.length ? '在爱发电商品页选择' : '月卡 / 年卡 / 永久', url: `${AFDIAN_SITE}/item/${item}` }
+  // keep the product page reachable until every usual SKU (month / year / lifetime) has been seen once
+  const covered = [31, 366, 0].every((d) => list.some((p) => p.days === d))
+  return covered ? list : [...list, page]
 }
 
 /** Keep the last webhook payloads (sanitised) for the admin page. */
