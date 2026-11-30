@@ -89,7 +89,7 @@ function Table({ rows, head }: { rows: React.ReactNode[][]; head: string[] }) {
 export default function Security() {
   return (
     <Page>
-      <PageHeader title="隐私与安全" sub={`更新于 ${UPDATED}`} />
+      <PageHeader back="/me" title="隐私与安全" sub={`更新于 ${UPDATED}`} />
       <div className="mx-auto max-w-3xl space-y-4">
         <div className="rounded-2xl bg-hero p-5 text-hero-fg md:p-6 dark:ring-1 dark:ring-line">
           <div className="flex items-center gap-2 text-[13px] text-white/70">

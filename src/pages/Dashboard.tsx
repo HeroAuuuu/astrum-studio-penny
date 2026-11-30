@@ -2,7 +2,7 @@ import clsx from 'clsx'
 import { motion } from 'motion/react'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowRight, Camera, Database, ChevronRight, Eye, EyeOff, FileSpreadsheet, RefreshCw, Settings, PenLine, Lightbulb, Wand2, Coffee, CreditCard, TrendingDown, TrendingUp, CalendarClock, Flame } from 'lucide-react'
+import { ArrowRight, Camera, Database, ChevronRight, Eye, EyeOff, FileSpreadsheet, RefreshCw, PenLine, Lightbulb, Wand2, Coffee, CreditCard, TrendingDown, TrendingUp, CalendarClock, Flame } from 'lucide-react'
 import { Page, PageHeader } from '../components/Layout'
 import { MonthSwitcher } from '../components/MonthSwitcher'
 import { AnimatedNumber, Badge, Button, Card, CardTitle, Empty, Progress } from '../components/ui'
@@ -91,9 +91,6 @@ export default function Dashboard() {
         right={
           <>
             <MonthSwitcher value={key} onChange={setKey} />
-            <Button variant="ghost" size="icon" className="md:hidden" onClick={() => nav('/settings')} aria-label="设置">
-              <Settings className="size-[18px]" />
-            </Button>
           </>
         }
       />

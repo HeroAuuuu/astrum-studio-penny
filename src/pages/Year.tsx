@@ -122,6 +122,7 @@ export default function Year() {
   return (
     <Page>
       <PageHeader
+        back="/stats"
         title="年度报告"
         sub={year === dayjs().year() ? `截至 ${dayjs().format('M月D日')}` : `${year} 全年`}
         right={

@@ -1,8 +1,8 @@
 import clsx from 'clsx'
 import { motion } from 'motion/react'
 import { useEffect } from 'react'
-import { NavLink, Outlet, useLocation, useNavigationType } from 'react-router-dom'
-import { ChartPie, Home, ListOrdered, MessageCircle, Plus, Settings, PenLine, Target, Eye, EyeOff, Search } from 'lucide-react'
+import { NavLink, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
+import { ChartPie, ChevronLeft, Home, ListOrdered, MessageCircle, Plus, Settings, PenLine, Target, Eye, EyeOff, Search, UserRound } from 'lucide-react'
 import { useUI } from '../store/ui'
 import { useSettings } from '../store/settings'
 import { Kbd } from './ui'
@@ -15,6 +15,37 @@ const NAV = [
   { to: '/plan', label: '规划', icon: Target },
   { to: '/settings', label: '设置', icon: Settings },
 ]
+
+/** Phones: 首页 · 账单 (明细 + 统计 + 年度) · ＋ · AI · 我的 (规划 + 设置 + 会员) */
+const MOBILE_NAV = [
+  { to: '/', label: '首页', icon: Home, match: ['/'] },
+  { to: '/bills', label: '账单', icon: ListOrdered, match: ['/bills', '/stats', '/year'] },
+  { to: '/ai', label: 'AI', icon: MessageCircle, match: ['/ai'] },
+  { to: '/me', label: '我的', icon: UserRound, match: ['/me', '/plan', '/settings', '/security', '/admin'] },
+]
+
+/** Phones: 明细 | 统计 switch at the top of the 账单 tab. */
+export function LedgerTabs() {
+  const { pathname } = useLocation()
+  const nav = useNavigate()
+  const tabs = [
+    ['/bills', '明细'],
+    ['/stats', '统计'],
+  ] as const
+  return (
+    <div className="mb-3 flex rounded-xl bg-surface-2 p-1 md:hidden" role="tablist">
+      {tabs.map(([to, label]) => {
+        const on = pathname === to
+        return (
+          <button key={to} role="tab" aria-selected={on} onClick={() => !on && nav(to, { replace: true })} className={clsx('relative h-9 flex-1 rounded-lg text-[14px] font-medium transition', on ? 'text-fg' : 'text-muted')}>
+            {on && <motion.span layoutId="ledger-tab" className="absolute inset-0 rounded-lg bg-surface shadow-card" transition={{ type: 'spring', stiffness: 500, damping: 40 }} />}
+            <span className="relative">{label}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
 
 export function Logo({ className }: { className?: string }) {
   return (
@@ -117,7 +148,7 @@ export function Layout() {
       {!isChat && (
         <nav className="fixed inset-x-0 bottom-0 z-30 md:hidden">
           <div className="mx-3 mb-[max(env(safe-area-inset-bottom),10px)] flex items-center justify-around rounded-2xl border border-line px-1.5 py-1.5 shadow-pop glass">
-            {NAV.slice(0, 2).map((n) => (
+            {MOBILE_NAV.slice(0, 2).map((n) => (
               <MobileTab key={n.to} {...n} />
             ))}
             <div className="flex items-center gap-1.5">
@@ -125,7 +156,7 @@ export function Layout() {
                 <Plus className="size-6" strokeWidth={2.6} />
               </button>
             </div>
-            {NAV.slice(2, 4).map((n) => (
+            {MOBILE_NAV.slice(2).map((n) => (
               <MobileTab key={n.to} {...n} />
             ))}
           </div>
@@ -135,10 +166,12 @@ export function Layout() {
   )
 }
 
-function MobileTab({ to, label, icon: Icon }: { to: string; label: string; icon: typeof Home }) {
+function MobileTab({ to, label, icon: Icon, match }: { to: string; label: string; icon: typeof Home; match: string[] }) {
+  const { pathname } = useLocation()
+  const isActive = to === '/' ? pathname === '/' : match.some((m) => pathname === m || pathname.startsWith(m + '/'))
   return (
     <NavLink to={to} end={to === '/'} className="relative flex h-[52px] w-[60px] flex-col items-center justify-center gap-0.5">
-      {({ isActive }) => (
+      {() => (
         <>
           {isActive && <motion.span layoutId="mob-nav" className="absolute inset-0 rounded-xl bg-accent-soft" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
           <Icon className={clsx('relative size-[21px]', isActive ? 'text-accent' : 'text-muted')} strokeWidth={isActive ? 2.4 : 2} />
@@ -150,10 +183,20 @@ function MobileTab({ to, label, icon: Icon }: { to: string; label: string; icon:
 }
 
 /** Page header with title + optional right side, sticky on mobile. */
-export function PageHeader({ title, sub, right }: { title: React.ReactNode; sub?: React.ReactNode; right?: React.ReactNode }) {
+export function PageHeader({ title, sub, right, back }: { title: React.ReactNode; sub?: React.ReactNode; right?: React.ReactNode; /** phones: back button, falling back to this route */ back?: string }) {
+  const nav = useNavigate()
   return (
     <header className="sticky top-0 z-20 -mx-4 mb-4 flex items-center justify-between gap-3 border-b border-line/60 bg-[color-mix(in_oklab,var(--bg)_85%,transparent)] px-4 pb-3 pt-[max(env(safe-area-inset-top),14px)] backdrop-blur-xl md:static md:mx-0 md:border-0 md:bg-transparent md:px-0 md:pt-8 md:backdrop-blur-none">
-      <div className="min-w-0">
+      {back && (
+        <button
+          onClick={() => ((window.history.state?.idx ?? 0) > 0 ? nav(-1) : nav(back))}
+          className="-ml-2 -mr-1 flex size-9 shrink-0 items-center justify-center rounded-xl text-fg-2 hover:bg-surface-2 md:hidden"
+          aria-label="返回"
+        >
+          <ChevronLeft className="size-[22px]" />
+        </button>
+      )}
+      <div className="min-w-0 flex-1">
         <h1 className="truncate text-[20px] font-bold tracking-tight md:text-[28px]">{title}</h1>
         {sub && <div className="mt-0.5 truncate text-[13px] text-muted">{sub}</div>}
       </div>

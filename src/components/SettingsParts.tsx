@@ -1,7 +1,19 @@
+import { createContext, useContext } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { Card } from './ui'
 
+/** When a section is shown on its own page, the page header already carries its title. */
+export const SectionChrome = createContext({ bare: false })
+
 export function Section({ id, icon: Icon, title, children, desc }: { id?: string; icon: LucideIcon; title: string; desc?: React.ReactNode; children: React.ReactNode }) {
+  const { bare } = useContext(SectionChrome)
+  if (bare)
+    return (
+      <Card id={id} className="p-5">
+        {desc && <p className="mb-4 text-[13px] leading-relaxed text-muted">{desc}</p>}
+        {children}
+      </Card>
+    )
   return (
     <Card id={id} className="scroll-mt-24 p-5">
       <div className="mb-4 flex items-start gap-3">
@@ -29,4 +41,3 @@ export function Row({ label, desc, children }: { label: string; desc?: string; c
     </div>
   )
 }
-

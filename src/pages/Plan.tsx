@@ -35,6 +35,7 @@ export default function Plan() {
   return (
     <Page>
       <PageHeader
+        back="/me"
         title="规划"
         sub="预算 · 固定收支 · 账户 · 理财 · 借还款 · 心愿"
         right={

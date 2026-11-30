@@ -6,7 +6,7 @@ import ReactMarkdown from 'react-markdown'
 import { MD } from '../components/mdComponents'
 import remarkGfm from 'remark-gfm'
 import { FileText, RefreshCw, Square, Copy, ChevronRight } from 'lucide-react'
-import { Page, PageHeader } from '../components/Layout'
+import { LedgerTabs, Page, PageHeader } from '../components/Layout'
 import { MonthSwitcher } from '../components/MonthSwitcher'
 import { Button, Card, CardTitle, CategoryIcon, Empty, Segmented } from '../components/ui'
 import { toast } from '../components/ui/overlay'
@@ -97,6 +97,7 @@ export default function Stats() {
             <MonthSwitcher value={key} onChange={(k) => { setKey(k); setDay(undefined) }} />
           </>
         } />
+      <LedgerTabs />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Kpi label="总支出" value={fmt(s.expense)} />

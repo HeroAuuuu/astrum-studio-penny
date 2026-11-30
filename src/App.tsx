@@ -30,6 +30,7 @@ const Settings = lazy(() => import('./pages/Settings'))
 const Year = lazy(() => import('./pages/Year'))
 const Admin = lazy(() => import('./pages/Admin'))
 const Security = lazy(() => import('./pages/Security'))
+const Me = lazy(() => import('./pages/Me'))
 
 function Shortcuts() {
   const nav = useNavigate()
@@ -143,6 +144,8 @@ export default function App() {
               <Route path="admin" element={<Admin />} />
               <Route path="security" element={<Security />} />
               <Route path="settings" element={<Settings />} />
+              <Route path="settings/:section" element={<Settings />} />
+              <Route path="me" element={<Me />} />
               <Route path="*" element={<Dashboard />} />
             </Route>
           </Routes>

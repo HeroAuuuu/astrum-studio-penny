@@ -2,7 +2,7 @@ import clsx from 'clsx'
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Copy, Crown, ExternalLink, Eye, EyeOff, RefreshCw, ShieldCheck, Smartphone, X } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Button, Field, Input, Switch } from './ui'
 import { Sheet, confirmDialog, toast } from './ui/overlay'
 import { Section } from './SettingsParts'
@@ -20,7 +20,11 @@ import {
 const size = (n: number) =>
   n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(n < 10 * 1024 ? 1 : 0)} KB` : `${(n / 1024 / 1024).toFixed(1).replace(/\.0$/, '')} MB`
 const records = (n: number) => (n >= 100_000 ? '10 万笔以上' : n >= 10_000 ? `${(n / 10_000).toFixed(1).replace(/\.0$/, '')} 万笔` : `${n} 笔`)
-const goPro = () => document.getElementById('pro')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+/** Membership lives on its own settings page. */
+function useGoPro() {
+  const nav = useNavigate()
+  return () => nav('/settings/pro')
+}
 const syncedText = (r: SyncResult) => (r.readOnly ? (r.pulled ? `已下载云端数据，合并了 ${r.pulled} 条（会员未开通，未上传）` : '已是最新（会员未开通，暂停上传）') : r.pulled ? `同步完成，合并了 ${r.pulled} 条记录` : '已同步')
 
 function useLicenseConfig() {
@@ -36,6 +40,7 @@ function useLicenseConfig() {
 /* ====================================================================== */
 
 export function SyncSection() {
+  const goPro = useGoPro()
   const s = useSettings()
   const cfg = useLicenseConfig()
   const pro = isPro(s)
@@ -373,6 +378,7 @@ function CloudUsage({ usage, lic, graceDays }: { usage: SyncUsage | null; lic: L
 }
 
 function ReadOnlyPanel({ usage, graceDays, onSwitch }: { usage: SyncUsage | null; graceDays: number; onSwitch: () => void }) {
+  const goPro = useGoPro()
   const del = usage?.deleteAt
   const keep =
     del === 0 ? '' : del ? (del > Date.now() ? `云端加密副本保留到 ${dayjs(del).format('YYYY年M月D日')}，之后自动删除。` : '云端副本已过保留期，被自动删除了。') : `云端副本会在会员到期 ${graceDays} 天后自动删除。`

@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Search, X, ListOrdered, SlidersHorizontal } from 'lucide-react'
-import { Page, PageHeader } from '../components/Layout'
+import { LedgerTabs, Page, PageHeader } from '../components/Layout'
 import { MonthSwitcher } from '../components/MonthSwitcher'
 import { Card, Empty, Segmented, CategoryIcon } from '../components/ui'
 import { TxGroups } from '../components/TxList'
@@ -58,6 +58,7 @@ export default function Bills() {
   return (
     <Page>
       <PageHeader title="明细" sub={scope === 'all' ? '全部时间' : p.label} right={scope === 'period' ? <MonthSwitcher value={key} onChange={setKey} /> : null} />
+      <LedgerTabs />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className="relative min-w-[200px] flex-1">

@@ -1,7 +1,7 @@
-import { Link } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import clsx from 'clsx'
 import { useEffect, useRef, useState } from 'react'
-import { Check, ChevronRight, Database, Download, Eye, EyeOff, ExternalLink, FileSpreadsheet, KeyRound, Monitor, Moon, Palette, RefreshCw, Shield, Cpu, Sun, Tags, Trash2, Upload, User, Wallet, Zap, Plus, Archive, Code2, BellRing, CalendarPlus, Brain, X } from 'lucide-react'
+import { Check, ChevronRight, Database, Download, Eye, EyeOff, ExternalLink, FileSpreadsheet, KeyRound, Monitor, Moon, Palette, RefreshCw, Shield, Cpu, Sun, Tags, Trash2, Upload, User, Wallet, Zap, Plus, Archive, Code2, BellRing, CalendarPlus, Brain, X, Crown, Lock } from 'lucide-react'
 import { Page, PageHeader } from '../components/Layout'
 import { Badge, Button, Card, CategoryIcon, Field, Input, Segmented, Select, Switch } from '../components/ui'
 import { Sheet, toast, confirmDialog } from '../components/ui/overlay'
@@ -20,12 +20,12 @@ import { clearAll, loadDemo } from '../lib/demo'
 import { fmt } from '../lib/format'
 import { exportReminderICS, enableNotifications } from '../lib/reminder'
 import { isIOS, isStandalone } from '../lib/install'
-import { InstallGuide } from '../components/InstallGuide'
-import { Row, Section } from '../components/SettingsParts'
+import { Row, Section, SectionChrome } from '../components/SettingsParts'
 import { AutoEntryGuide } from '../components/AutoEntryGuide'
 import { LockSection } from '../components/LockSettings'
 import { useUI } from '../store/ui'
 import { MembershipSection, SyncSection } from '../components/SyncSettings'
+import { isPro } from '../lib/license'
 
 const ACCENTS: { id: Accent; color: string; name: string }[] = [
   { id: 'ink', color: 'oklch(0.235 0.006 60)', name: '墨' },
@@ -36,29 +36,130 @@ const ACCENTS: { id: Accent; color: string; name: string }[] = [
   { id: 'plum', color: 'oklch(0.45 0.08 340)', name: '梅' },
 ]
 
+type Item = {
+  id: string
+  title: string
+  icon: typeof User
+  /** current state, shown on the right of the list row */
+  status?: (s: ReturnType<typeof useSettings.getState>) => string
+  el?: React.ReactNode
+  /** rows that open another page instead of a section */
+  to?: string
+}
+
+const GROUPS: { title: string; items: Item[] }[] = [
+  {
+    title: 'AI 与记账',
+    items: [
+      { id: 'ai', title: 'AI 模型', icon: Cpu, status: (s) => (s.providers[s.aiProvider]?.apiKey ? getPreset(s.aiProvider).name : '未配置'), el: <AISection /> },
+      { id: 'auto', title: '自动记账', icon: Zap, status: () => '快捷指令 / 分享截图', el: <AutoEntryGuide /> },
+      { id: 'memory', title: 'AI 长期记忆', icon: Brain, el: <MemorySection /> },
+      { id: 'reminder', title: '记账提醒', icon: BellRing, status: (s) => (s.reminderOn ? s.reminderTime : '关闭'), el: <ReminderSection /> },
+      { id: 'general', title: '通用', icon: User, status: (s) => (s.monthStartDay > 1 ? `账期每月 ${s.monthStartDay} 号` : ''), el: <GeneralSection /> },
+      { id: 'manage', title: '分类与账户', icon: Tags, el: <ManageSection /> },
+    ],
+  },
+  {
+    title: '同步与安全',
+    items: [
+      { id: 'sync', title: '多设备同步', icon: RefreshCw, status: (s) => (s.syncKey ? '已开启' : '未开启'), el: <SyncSection /> },
+      { id: 'pro', title: 'Penny 会员', icon: Crown, status: (s) => (isPro(s) ? '会员' : '未开通'), el: <MembershipSection /> },
+      { id: 'lock', title: 'App 锁', icon: Lock, status: (s) => (s.lockHash ? '已开启' : '关闭'), el: <LockSection /> },
+      { id: 'privacy', title: '隐私与安全', icon: Shield, to: '/security' },
+    ],
+  },
+  {
+    title: '外观与数据',
+    items: [
+      { id: 'appearance', title: '外观', icon: Palette, status: (s) => ({ system: '跟随系统', light: '浅色', dark: '深色' })[s.theme] ?? '', el: <AppearanceSection /> },
+      { id: 'data', title: '数据', icon: Database, status: () => '备份 · 导入 · 导出', el: <DataSection /> },
+      { id: 'about', title: '关于 Penny', icon: Code2, el: <About /> },
+    ],
+  },
+]
+const ITEMS = GROUPS.flatMap((g) => g.items)
+
+/** Grouped settings rows (also used on the 我的 page). */
+export function SettingsList({ active }: { active?: string }) {
+  const s = useSettings()
+  return (
+    <div className="space-y-5">
+      {GROUPS.map((g) => (
+        <div key={g.title}>
+          <div className="mb-1.5 px-1 text-[12px] font-medium text-muted">{g.title}</div>
+          <div className="overflow-hidden rounded-2xl border border-line bg-surface">
+            {g.items.map((it, i) => {
+              const st = it.status?.(s)
+              return (
+                <Link
+                  key={it.id}
+                  to={it.to ?? `/settings/${it.id}`}
+                  className={clsx('flex items-center gap-3 px-3.5 py-3 transition', i > 0 && 'border-t border-line', active === it.id ? 'bg-surface-2' : 'hover:bg-surface-2/60')}
+                >
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-fg-2">
+                    <it.icon className="size-[17px]" />
+                  </span>
+                  <span className="min-w-0 flex-1 text-[14.5px] font-medium">{it.title}</span>
+                  {st && <span className="max-w-[45%] truncate text-[12.5px] text-muted">{st}</span>}
+                  <ChevronRight className="size-4 shrink-0 text-muted" />
+                </Link>
+              )
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function useWide() {
+  const [wide, setWide] = useState(() => matchMedia('(min-width: 768px)').matches)
+  useEffect(() => {
+    const q = matchMedia('(min-width: 768px)')
+    const h = () => setWide(q.matches)
+    q.addEventListener('change', h)
+    return () => q.removeEventListener('change', h)
+  }, [])
+  return wide
+}
+
 export default function Settings() {
+  const { section } = useParams()
+  const nav = useNavigate()
+  const wide = useWide()
+  // old links like /settings#sync open that item
+  useEffect(() => {
+    const h = window.location.hash.slice(1)
+    if (!section && h && ITEMS.some((i) => i.id === h && i.el)) nav(`/settings/${h}`, { replace: true })
+  }, [section, nav])
+  const current = ITEMS.find((i) => i.id === section && i.el)
+
+  if (!wide) {
+    if (!current)
+      return (
+        <Page>
+          <PageHeader title="设置" back="/me" />
+          <SettingsList />
+        </Page>
+      )
+    return (
+      <Page>
+        <PageHeader title={current.title} back="/settings" />
+        <SectionChrome.Provider value={{ bare: true }}>{current.el}</SectionChrome.Provider>
+      </Page>
+    )
+  }
+  const cur = current ?? ITEMS[0]
   return (
     <Page>
       <PageHeader title="设置" sub="账本保存在本机；开启同步后会加密备份到云端" />
-      <div className="mb-4 md:hidden">
-        <InstallGuide />
-      </div>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 [&>*]:min-w-0">
-        <div className="space-y-4">
-          <AISection />
-          <AutoEntryGuide />
-          <MemorySection />
+      <div className="grid grid-cols-[260px_minmax(0,1fr)] items-start gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
+        <div className="sticky top-6">
+          <SettingsList active={cur.id} />
         </div>
-        <div className="space-y-4">
-          <AppearanceSection />
-          <GeneralSection />
-          <ReminderSection />
-          <ManageSection />
-          <MembershipSection />
-          <SyncSection />
-          <LockSection />
-          <DataSection />
-          <About />
+        <div className="min-w-0 space-y-3">
+          <h2 className="text-[18px] font-semibold">{cur.title}</h2>
+          <SectionChrome.Provider value={{ bare: true }}>{cur.el}</SectionChrome.Provider>
         </div>
       </div>
     </Page>
