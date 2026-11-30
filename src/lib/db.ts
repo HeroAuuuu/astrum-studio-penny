@@ -60,6 +60,9 @@ export interface Account {
   initial: number
   order: number
   archived?: boolean
+  /** credit accounts (花呗 / 信用卡): statement day and payment due day, 1–28 */
+  billDay?: number
+  dueDay?: number
 }
 
 export interface Recurring {
@@ -73,6 +76,9 @@ export interface Recurring {
   nextDate: string
   active: boolean
   note?: string
+  /** installment plan (分期): total periods and periods still to record */
+  total?: number
+  left?: number
 }
 
 export interface Goal {

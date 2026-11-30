@@ -1,14 +1,15 @@
 import clsx from 'clsx'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowRightLeft, CalendarDays, ChevronDown, Copy, Delete, Trash2, Wallet, Hash, Users, Minus, Plus } from 'lucide-react'
+import { ArrowRightLeft, CalendarDays, ChevronDown, Copy, Layers, Delete, Trash2, Wallet, Hash, Users, Minus, Plus } from 'lucide-react'
 import { Sheet, toast, confirmDialog } from './ui/overlay'
 import { CategoryIcon, Segmented, Button, Calendar, Listbox, Popover } from './ui'
 import { useAccounts, useCategories } from '../lib/hooks'
 import { useUI } from '../store/ui'
 import { useSettings } from '../store/settings'
-import { db, type Transaction, type TxType } from '../lib/db'
-import { addTxs, buildHistory, deleteTxs, updateTx } from '../lib/tx'
+import { db, uid, type Transaction, type TxType } from '../lib/db'
+import { addTxs, buildHistory, deleteTxs, runRecurring, updateTx } from '../lib/tx'
+import { installmentPlan } from '../lib/credit'
 import { dayjs, fmt, nowTime, round2, today } from '../lib/format'
 import { guessCategory } from '../lib/stats'
 import { budgetAlerts } from '../lib/alerts'
@@ -86,6 +87,8 @@ export function TransactionForm() {
   /** AA split: n people in total (including me) and who the others are. */
   const [aa, setAa] = useState<{ n: number; names: string } | null>(null)
   const [picks, setPicks] = useState<QuickPick[]>([])
+  /** 分期: number of periods and per-period fee rate in % */
+  const [inst, setInst] = useState<{ n: number; fee: string } | null>(null)
   // foreign currency: `expr` is in `currency`; the transaction stores CNY = amount × rate
   const [currency, setCurrency] = useState('CNY')
   const [curOpen, setCurOpen] = useState(false)
@@ -115,6 +118,7 @@ export function TransactionForm() {
     setTime(src?.time)
     setNote([src?.note ?? '', ...(src?.tags ?? []).map((t) => `#${t}`)].filter(Boolean).join(' '))
     setAa(null)
+    setInst(null)
     const fx = form.edit?.fx
     setCurrency(fx?.cur ?? (src?.amount ? 'CNY' : useSettings.getState().fxCurrency || 'CNY'))
     if (fx) setExpr(String(fx.amt))
@@ -249,6 +253,15 @@ export function TransactionForm() {
       if (edit) {
         await updateTx(edit.id, { type, amount, categoryId, accountId, toAccountId: type === 'transfer' ? toAccountId : undefined, date, time, note: plain, tags, fx })
         toast.success('已更新')
+        closeForm()
+      } else if (type === 'expense' && inst) {
+        const plan = installmentPlan(amount, inst.n, (parseFloat(inst.fee) || 0) / 100)
+        const name = `${plain || cat?.name || '分期'} 分期`
+        await db.recurring.put({ id: uid(), name, type: 'expense', amount: plan.perPeriod, categoryId, accountId, freq: 'monthly', nextDate: date, active: true, total: inst.n, left: inst.n, note: `共 ${fmt(plan.total)}${plan.fee ? `，手续费 ${fmt(plan.fee)}` : ''}` })
+        await runRecurring() // books the periods that are already due (the first one, for a purchase today)
+        navigator.vibrate?.(8)
+        toast.success(`已设为 ${inst.n} 期分期，每期 ${fmt(plan.perPeriod)}，之后每月自动记一期`)
+        setInst(null)
         closeForm()
       } else {
         const split = type === 'expense' && aa && aa.n > 1 ? aa : null
@@ -512,16 +525,32 @@ export function TransactionForm() {
         </div>
       )}
 
-      {/* Meta row */}
-      <div className="mt-3 flex items-center gap-2">
+      {/* Meta row: wraps on narrow screens so the note keeps a usable width */}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         {type === 'expense' && !edit && (
           <button
             type="button"
-            onClick={() => setAa((v) => (v ? null : { n: 2, names: '' }))}
+            onClick={() => {
+              setAa((v) => (v ? null : { n: 2, names: '' }))
+              setInst(null)
+            }}
             className={clsx('flex h-9 shrink-0 items-center gap-1 rounded-xl px-2.5 text-[13px] font-medium transition', aa ? 'bg-fg text-bg' : 'bg-surface-2 text-fg-2')}
             title="和朋友 AA：只把你那份记为支出，其余记为待收"
           >
             <Users className="size-3.5" /> AA
+          </button>
+        )}
+        {type === 'expense' && !edit && !foreign && (
+          <button
+            type="button"
+            onClick={() => {
+              setInst((v) => (v ? null : { n: 12, fee: '' }))
+              setAa(null)
+            }}
+            className={clsx('flex h-9 shrink-0 items-center gap-1 rounded-xl px-2.5 text-[13px] font-medium transition', inst ? 'bg-fg text-bg' : 'bg-surface-2 text-fg-2')}
+            title="花呗 / 信用卡分期：按月分摊，每月自动记一期"
+          >
+            <Layers className="size-3.5" /> 分期
           </button>
         )}
         {type !== 'transfer' && (
@@ -569,7 +598,7 @@ export function TransactionForm() {
             }}
           />
         </Popover>
-        <div className="relative min-w-0 flex-1">
+        <div className="relative min-w-[150px] flex-1">
           <input
             ref={noteRef}
             value={note}
@@ -609,6 +638,43 @@ export function TransactionForm() {
                 className="h-8 min-w-[140px] flex-1 rounded-lg bg-surface-2 px-2.5 outline-none placeholder:text-muted"
               />
               <p className="w-full text-[11.5px] text-muted">只把你那份记为支出，其余 {aa.n - 1} 人的份额记到「规划 › 借还款」里待收。</p>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence initial={false}>
+        {inst && type === 'expense' && (
+          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
+            <div className="mt-2 space-y-2 rounded-xl border border-line p-2.5 text-[13px]">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-fg-2">分</span>
+                {[3, 6, 12, 24].map((n) => (
+                  <button key={n} type="button" onClick={() => setInst({ ...inst, n })} className={clsx('h-7 rounded-lg px-2.5 transition', inst.n === n ? 'bg-fg text-bg' : 'bg-surface-2 text-fg-2')}>
+                    {n} 期
+                  </button>
+                ))}
+                <span className="ml-1 text-fg-2">每期手续费</span>
+                <input
+                  inputMode="decimal"
+                  value={inst.fee}
+                  onChange={(e) => setInst({ ...inst, fee: e.target.value.replace(/[^\d.]/g, '') })}
+                  placeholder="0"
+                  aria-label="每期手续费率"
+                  className="num h-7 w-14 rounded-lg bg-surface-2 px-2 text-right outline-none"
+                />
+                <span className="text-fg-2">%</span>
+              </div>
+              {amount > 0 && (() => {
+                const plan = installmentPlan(amount, inst.n, (parseFloat(inst.fee) || 0) / 100)
+                return (
+                  <p className="text-[12px] text-fg-2">
+                    每期 <b className="num text-fg">{fmt(plan.perPeriod)}</b>，共 <span className="num">{fmt(plan.total)}</span>
+                    {plan.fee > 0 && <>（手续费 <span className="num">{fmt(plan.fee)}</span>）</>}
+                  </p>
+                )
+              })()}
+              <p className="text-[11.5px] text-muted">每月按期记一笔支出，预算按月分摊；在「规划 › 每月固定收支」里能看到还剩几期。</p>
             </div>
           </motion.div>
         )}

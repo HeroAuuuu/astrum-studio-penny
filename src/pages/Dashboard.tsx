@@ -2,7 +2,7 @@ import clsx from 'clsx'
 import { motion } from 'motion/react'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowRight, Camera, Database, ChevronRight, Eye, EyeOff, FileSpreadsheet, RefreshCw, Settings, PenLine, Lightbulb, Wand2, Coffee, TrendingDown, TrendingUp, CalendarClock, Flame } from 'lucide-react'
+import { ArrowRight, Camera, Database, ChevronRight, Eye, EyeOff, FileSpreadsheet, RefreshCw, Settings, PenLine, Lightbulb, Wand2, Coffee, CreditCard, TrendingDown, TrendingUp, CalendarClock, Flame } from 'lucide-react'
 import { Page, PageHeader } from '../components/Layout'
 import { MonthSwitcher } from '../components/MonthSwitcher'
 import { AnimatedNumber, Badge, Button, Card, CardTitle, Empty, Progress } from '../components/ui'
@@ -14,10 +14,11 @@ const PaceChart = lazy(() => import('../components/charts').then((m) => ({ defau
 const CategoryDonut = lazy(() => import('../components/charts').then((m) => ({ default: m.CategoryDonut })))
 const ChartSkeleton = ({ h = 180 }: { h?: number }) => <div className="shimmer rounded-xl" style={{ height: h }} />
 import { TxGroups } from '../components/TxList'
-import { useStreak, useParentMap, useAllTxCount, useBudgetTotal, useCategoryMap, useCategories, usePeriod, useRangeTx } from '../lib/hooks'
+import { useAccounts, useStreak, useParentMap, useAllTxCount, useBudgetTotal, useCategoryMap, useCategories, usePeriod, useRangeTx } from '../lib/hooks'
 import { currentPeriodKey, dayjs, fmt, round2, shiftPeriod, today } from '../lib/format'
 import { dailySeries, periodProgress, summarize } from '../lib/stats'
 import { useUI } from '../store/ui'
+import { useCreditStatuses } from '../lib/credit'
 import { useSettings } from '../store/settings'
 import { aiReady } from '../lib/ai/client'
 import { aiInsights, type Insight } from '../lib/ai/features'
@@ -159,6 +160,9 @@ export default function Dashboard() {
             </div>
           </div>
 
+          {/* phones: money due comes right after the summary */}
+          <CreditDue className="lg:hidden" />
+
           {/* AI quick bar + insights */}
           <div className="flex flex-col gap-4 lg:col-span-4">
             <AIQuickCard onText={(t) => openQuick({ text: t })} onOpen={() => openQuick()} />
@@ -166,6 +170,7 @@ export default function Dashboard() {
           </div>
 
           {/* full-width nudges go after the first row so they never split hero | side column */}
+          <CreditDue className="max-lg:hidden" />
           <InstallNudge />
           <BackupNudge count={count} />
 
@@ -274,6 +279,41 @@ export default function Dashboard() {
         </div>
       )}
     </Page>
+  )
+}
+
+/** 花呗 / 信用卡 payment coming up (≤ 7 days) or overdue, with a one-tap repayment. */
+function CreditDue({ className }: { className?: string }) {
+  const list = useCreditStatuses().filter((c) => c.due > 0 && c.daysLeft <= 7)
+  const accs = useAccounts()
+  const def = useSettings((s) => s.defaultAccountId)
+  const { openForm } = useUI()
+  if (!list.length) return null
+  const from = accs.find((a) => a.id === def && a.kind !== 'credit' && !a.archived) ?? accs.find((a) => a.kind !== 'credit' && !a.archived)
+  return (
+    <>
+      {list.map((c) => (
+        <div key={c.account.id} className={clsx('flex flex-col gap-3 rounded-xl border px-4 py-3 text-[13px] sm:flex-row sm:items-center lg:col-span-12', className, c.daysLeft < 0 ? 'border-expense/40 bg-expense-soft' : 'border-line bg-surface')}>
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <CreditCard className={clsx('size-4 shrink-0', c.daysLeft <= 1 ? 'text-expense' : 'text-muted')} />
+            <span className="text-fg-2">
+              <b className="text-fg">{c.account.name}</b> {dayjs(c.dueDate).format('M月D日')}要还 <b className="num text-fg">{fmt(c.due)}</b>
+              <span className={clsx('ml-1.5', c.daysLeft <= 1 ? 'text-expense' : 'text-muted')}>
+                {c.daysLeft < 0 ? `已逾期 ${-c.daysLeft} 天` : c.daysLeft === 0 ? '今天到期' : `还有 ${c.daysLeft} 天`}
+              </span>
+            </span>
+          </div>
+          <Button
+            size="sm"
+            variant="primary"
+            className="self-start sm:self-auto"
+            onClick={() => openForm({ draft: { type: 'transfer', amount: c.due, accountId: from?.id, toAccountId: c.account.id, note: `还${c.account.name}` } })}
+          >
+            去还款
+          </Button>
+        </div>
+      ))}
+    </>
   )
 }
 

@@ -16,6 +16,7 @@ import { currentPeriodKey, dayjs, fmt, round2, today } from '../lib/format'
 import { summarize } from '../lib/stats'
 import { PALETTE } from '../lib/icons'
 import { addTxs } from '../lib/tx'
+import { useCreditStatuses, type CreditStatus } from '../lib/credit'
 
 const SECTIONS = [
   ['plan-budget', '预算'],
@@ -269,7 +270,7 @@ function GoalsCard() {
 }
 
 function RecurringCard() {
-  const list = useLiveQuery(() => db.recurring.orderBy('nextDate').toArray(), [], [] as Recurring[])
+  const list = useLiveQuery(async () => (await db.recurring.orderBy('nextDate').toArray()).sort((a, b) => Number(!!a.total && !a.left) - Number(!!b.total && !b.left)), [], [] as Recurring[])
   const cats = useCategories()
   const accs = useAccounts()
   const [edit, setEdit] = useState<Partial<Recurring> | null>(null)
@@ -298,8 +299,17 @@ function RecurringCard() {
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[14px] font-medium">{r.name}</div>
                     <div className="text-[12px] text-muted">
-                      {F[r.freq]} · {r.active ? (d <= 0 ? '今天' : `${d} 天后`) : '已暂停'}
+                      {r.total ? (
+                        r.left ? (
+                          <>分期 · 已还 {r.total - r.left}/{r.total} 期 · 还剩 {fmt(round2(r.amount * r.left))}{r.active ? ` · ${d <= 0 ? '今天' : `${d} 天后`}扣下一期` : ' · 已暂停'}</>
+                        ) : (
+                          <>分期 · {r.total} 期已全部还完</>
+                        )
+                      ) : (
+                        <>{F[r.freq]} · {r.active ? (d <= 0 ? '今天' : `${d} 天后`) : '已暂停'}</>
+                      )}
                     </div>
+                    {r.total ? <Progress className="mt-1 h-1" value={(r.total - (r.left ?? 0)) / r.total} /> : null}
                   </div>
                   <span className={clsx('num text-[14px] font-semibold', r.type === 'income' && 'text-income')}>{fmt(r.type === 'income' ? r.amount : -r.amount, { sign: r.type === 'income' })}</span>
                 </button>
@@ -362,9 +372,22 @@ function RecurringCard() {
   )
 }
 
+function CreditLine({ st }: { st?: CreditStatus }) {
+  if (!st) return null
+  const parts: string[] = []
+  if (st.dueDate && st.due > 0) parts.push(`${dayjs(st.dueDate).format('M月D日')}还 ${fmt(st.due)}${st.daysLeft < 0 ? '（已逾期）' : ''}`)
+  else if (st.dueDate) parts.push(`本期已还清 · 下次 ${dayjs(st.statementDate).add(1, 'month').format('M月D日')}出账`)
+  else parts.push('未设置账单日')
+  const inst = st.installments.reduce((s, i) => s + i.remaining, 0)
+  if (inst) parts.push(`分期未还 ${fmt(round2(inst))}`)
+  return <span className={clsx('block text-[11.5px]', st.due > 0 && st.daysLeft <= 3 ? 'text-expense' : 'text-muted')}>{parts.join(' · ')}</span>
+}
+
 function AccountsCard() {
   const accs = useAccounts()
   const bal = useAccountBalances()
+  const credit = useCreditStatuses()
+  const [days, setDays] = useState<{ bill: string; due: string }>({ bill: '', due: '' })
   const [adjust, setAdjust] = useState<{ id: string; name: string; cur: number } | null>(null)
   const [v, setV] = useState('')
   const total = round2(accs.filter((a) => !a.archived && a.kind !== 'credit').reduce((s, a) => s + (bal.get(a.id) ?? 0), 0))
@@ -386,18 +409,43 @@ function AccountsCard() {
       </div>
       <div className="space-y-1">
         {accs.filter((a) => !a.archived).map((a) => (
-          <button key={a.id} onClick={() => { setAdjust({ id: a.id, name: a.name, cur: bal.get(a.id) ?? 0 }); setV(String(round2(bal.get(a.id) ?? 0))) }} className="flex w-full items-center gap-3 rounded-xl p-2 text-left transition hover:bg-surface-2">
+          <button key={a.id} onClick={() => { setAdjust({ id: a.id, name: a.name, cur: bal.get(a.id) ?? 0 }); setV(String(round2(bal.get(a.id) ?? 0))); setDays({ bill: String(a.billDay ?? ''), due: String(a.dueDay ?? '') }) }} className="flex w-full items-center gap-3 rounded-xl p-2 text-left transition hover:bg-surface-2">
             <CategoryIcon icon={a.icon} color={a.color} size="sm" />
-            <span className="flex-1 text-[14px] font-medium">{a.name}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[14px] font-medium">{a.name}</span>
+              {a.kind === 'credit' && <CreditLine st={credit.find((c) => c.account.id === a.id)} />}
+            </span>
             <span className={clsx('num text-[14px] font-semibold', (bal.get(a.id) ?? 0) < 0 && 'text-expense')}>{fmt(round2(bal.get(a.id) ?? 0))}</span>
           </button>
         ))}
       </div>
-      <p className="mt-2 text-[11.5px] text-muted">点击账户可校准余额（如校园卡实际剩多少）。</p>
+      <p className="mt-2 text-[11.5px] text-muted">点击账户可校准余额（如校园卡实际剩多少）；花呗 / 信用卡还可以设置账单日和还款日。</p>
       <Sheet open={!!adjust} onClose={() => setAdjust(null)} title={`校准「${adjust?.name}」余额`}>
-        <Field label="实际余额" hint={`当前记录 ${fmt(round2(adjust?.cur ?? 0))}`}>
+        <Field label="实际余额" hint={`当前记录 ${fmt(round2(adjust?.cur ?? 0))}${accs.find((a) => a.id === adjust?.id)?.kind === 'credit' ? '，欠款写负数' : ''}`}>
           <Input autoFocus inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} className="num text-[20px]" />
         </Field>
+        {accs.find((a) => a.id === adjust?.id)?.kind === 'credit' && (
+          <div className="mt-4 rounded-xl bg-surface-2/60 p-3.5">
+            <div className="mb-2.5 text-[13px] font-medium">账单日与还款日</div>
+            <div className="grid grid-cols-2 gap-2">
+              <Select value={days.bill} onChange={(x) => setDays({ ...days, bill: x })} options={[{ value: '', label: '账单日：不设置' }, ...Array.from({ length: 28 }, (_, i) => ({ value: String(i + 1), label: `每月 ${i + 1} 号出账` }))]} />
+              <Select value={days.due} onChange={(x) => setDays({ ...days, due: x })} options={[{ value: '', label: '还款日：不设置' }, ...Array.from({ length: 28 }, (_, i) => ({ value: String(i + 1), label: `每月 ${i + 1} 号还款` }))]} />
+            </div>
+            <p className="mt-2 text-[11.5px] leading-relaxed text-muted">花呗一般是每月 1 号出账、9 或 10 号还款。设置后首页会在还款日前 7 天提醒本期应还金额。</p>
+            <Button
+              size="sm"
+              className="mt-2.5"
+              onClick={async () => {
+                if (!adjust) return
+                await db.accounts.update(adjust.id, { billDay: Number(days.bill) || undefined, dueDay: Number(days.due) || undefined })
+                toast.success('已保存账单日和还款日')
+                setAdjust(null)
+              }}
+            >
+              只保存账单日 / 还款日
+            </Button>
+          </div>
+        )}
         <div className="mt-4 space-y-2">
           <Button
             variant="primary"

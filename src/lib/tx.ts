@@ -125,18 +125,22 @@ export async function runRecurring() {
     let next = r.nextDate
     const txs: Transaction[] = []
     let guard = 0
-    while (next <= t && guard++ < 36) {
+    let left = r.left
+    while (next <= t && guard++ < 36 && (left === undefined || left > 0)) {
+      const period = r.total && left !== undefined ? ` ${r.total - left + 1}/${r.total}` : ''
       txs.push(
         buildTx(
-          { type: r.type, amount: r.amount, categoryId: r.categoryId, accountId: r.accountId, date: next, time: '09:00', note: r.name, source: 'recurring' },
+          { type: r.type, amount: r.amount, categoryId: r.categoryId, accountId: r.accountId, date: next, time: '09:00', note: r.name + period, source: 'recurring' },
           { accountId: r.accountId },
         ),
       )
+      if (left !== undefined) left--
       next = nextOccurrence(next, r.freq)
     }
     await db.transaction('rw', db.transactions, db.recurring, async () => {
       await db.transactions.bulkAdd(txs)
-      await db.recurring.update(r.id, { nextDate: next })
+      // an installment plan switches itself off after the last period
+      await db.recurring.update(r.id, { nextDate: next, ...(left !== undefined ? { left, active: left > 0 } : {}) })
     })
     created += txs.length
   }
