@@ -21,6 +21,17 @@ export default defineConfig({
         id: '/',
         start_url: '/',
         scope: '/',
+        // Android: Penny appears in the system share sheet (payment screenshots, text)
+        share_target: {
+          action: '/share-target',
+          method: 'POST',
+          enctype: 'multipart/form-data',
+          params: { title: 'title', text: 'text', url: 'url', files: [{ name: 'images', accept: ['image/*'] }] },
+        },
+        shortcuts: [
+          { name: '记一笔', short_name: '记一笔', url: '/add?amount=', icons: [{ src: 'pwa-192.png', sizes: '192x192' }] },
+          { name: '一句话记账', short_name: 'AI 记账', url: '/add', icons: [{ src: 'pwa-192.png', sizes: '192x192' }] },
+        ],
         icons: [
           { src: 'pwa-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'pwa-512.png', sizes: '512x512', type: 'image/png' },

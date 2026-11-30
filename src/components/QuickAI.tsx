@@ -2,7 +2,7 @@ import { fmtForeign } from '../lib/fx'
 import clsx from 'clsx'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
-import { ImagePlus, PenLine, Trash2, X, Check, Cpu, Zap, ArrowRight } from 'lucide-react'
+import { ClipboardPaste, ImagePlus, PenLine, Trash2, X, Check, Cpu, Zap, ArrowRight } from 'lucide-react'
 import { Sheet, toast } from './ui/overlay'
 import { Button, CategoryIcon, Listbox, type Option } from './ui'
 import { useUI } from '../store/ui'
@@ -48,6 +48,30 @@ export function QuickAI() {
     const list = [...files].filter((f) => f.type.startsWith('image/')).slice(0, 6)
     const urls = await Promise.all(list.map((f) => fileToDataURL(f)))
     setImages((s) => [...s, ...urls].slice(0, 6))
+  }
+
+  /** Screenshot or text from the clipboard (e.g. put there by an iOS 快捷指令), then recognise right away. */
+  async function pasteClipboard() {
+    try {
+      const imgs: string[] = []
+      let txt = ''
+      if (navigator.clipboard?.read) {
+        for (const item of await navigator.clipboard.read()) {
+          const img = item.types.find((t) => t.startsWith('image/'))
+          if (img) imgs.push(await fileToDataURL(new File([await item.getType(img)], 'clip', { type: img })))
+          else if (item.types.includes('text/plain')) txt += await (await item.getType('text/plain')).text()
+        }
+      } else txt = await navigator.clipboard.readText()
+      txt = txt.trim()
+      if (!imgs.length && !txt) return toast.info('剪贴板是空的')
+      const nextText = txt ? (text ? text + ' ' : '') + txt : text
+      const nextImgs = [...images, ...imgs].slice(0, 6)
+      setText(nextText)
+      setImages(nextImgs)
+      run(nextText, nextImgs)
+    } catch {
+      toast.error('没有读取剪贴板的权限，可以长按输入框手动粘贴')
+    }
   }
 
   async function run(t = text, imgs = images) {
@@ -151,8 +175,11 @@ export function QuickAI() {
         <div className="flex items-center justify-between gap-2 px-1.5 pb-1">
           <div className="flex items-center gap-1">
             <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => e.target.files && addFiles(e.target.files)} />
-            <Button variant="ghost" size="sm" onClick={() => fileRef.current?.click()}>
-              <ImagePlus className="size-4" /> 截图识别
+            <Button variant="ghost" size="sm" onClick={() => fileRef.current?.click()} title="选择付款截图 / 小票照片">
+              <ImagePlus className="size-4" /> 截图
+            </Button>
+            <Button variant="ghost" size="sm" onClick={pasteClipboard} title="粘贴剪贴板里的截图或文字（配合快捷指令使用）">
+              <ClipboardPaste className="size-4" /> 粘贴
             </Button>
             {ready && (
               <button

@@ -158,7 +158,7 @@ export function Segmented<T extends string>({
           {value === o.value && (
             <motion.span layoutId={layoutId} transition={{ type: 'spring', stiffness: 500, damping: 38 }} className="absolute inset-0 rounded-xl bg-surface shadow-card" />
           )}
-          <span className="relative z-10 inline-flex items-center gap-1.5">{o.label}</span>
+          <span className="relative z-10 inline-flex items-center gap-1.5 whitespace-nowrap">{o.label}</span>
         </button>
       ))}
     </div>

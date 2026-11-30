@@ -13,6 +13,7 @@ import Bills from './pages/Bills'
 import { ensureSeed } from './lib/defaults'
 import { Onboarding, shouldOnboard } from './components/Onboarding'
 import { startPrefsMirror } from './lib/prefsSync'
+import { handleIncoming } from './lib/incoming'
 import { runRecurring } from './lib/tx'
 import { checkReminder } from './lib/reminder'
 import { startAutoSync } from './lib/sync'
@@ -96,6 +97,8 @@ export default function App() {
     let stopPrefs: (() => void) | undefined
     ensureSeed()
       .then(async () => {
+        // opened from a shortcut / automation / Android share: go straight to recording
+        if (await handleIncoming().catch(() => false)) return
         // brand-new, empty book: walk through 生活费 / 账户 / 固定支出 / 预算 first (sync joiners skip it once data arrives)
         // not over the admin console or the security page (people land there directly)
         if (!/^\/(admin|security)/.test(location.pathname) && (await shouldOnboard())) useUI.getState().setOnboarding(true)

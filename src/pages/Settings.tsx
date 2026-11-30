@@ -22,6 +22,7 @@ import { exportReminderICS, enableNotifications } from '../lib/reminder'
 import { isIOS, isStandalone } from '../lib/install'
 import { InstallGuide } from '../components/InstallGuide'
 import { Row, Section } from '../components/SettingsParts'
+import { AutoEntryGuide } from '../components/AutoEntryGuide'
 import { useUI } from '../store/ui'
 import { MembershipSection, SyncSection } from '../components/SyncSettings'
 
@@ -44,6 +45,7 @@ export default function Settings() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 [&>*]:min-w-0">
         <div className="space-y-4">
           <AISection />
+          <AutoEntryGuide />
           <MemorySection />
         </div>
         <div className="space-y-4">
