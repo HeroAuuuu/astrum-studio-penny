@@ -7,7 +7,7 @@
 //   POST /api/admin/lookup  { code }            find a licence by its code
 
 import { clientIp, error, json, rateLimit, safeEqual } from '../../../server/lib.js'
-import { plans } from '../../../server/lib.js'
+import { plans, rawPlans } from '../../../server/lib.js'
 import { afdianApi, afdianConfigured, afdianQueryOrder, fulfillOrder, codeHash, issueLicense, itemId, licKey, loadLicense, normalizeCode, orderView, purchaseOptions, resolveOrder, saveLicense, summary, status } from '../../../server/license.js'
 
 const DAY = 86_400_000
@@ -74,12 +74,8 @@ export async function onRequest({ request, env, params }) {
   }
 
   if (action === 'afdian') {
-    const out = { configured: afdianConfigured(env), itemId: itemId(env), plansConfigured: plans(env).length, plansValid: true, options: [], learned: {}, log: [], recent: [], apiError: '' }
-    try {
-      JSON.parse(env.AFDIAN_PLANS || '[]')
-    } catch {
-      out.plansValid = false
-    }
+    const raw = rawPlans(env)
+    const out = { configured: afdianConfigured(env), itemId: itemId(env), plansConfigured: plans(env).length, plansIgnored: (raw || []).length - plans(env).length, plansValid: raw !== null, options: [], learned: {}, log: [], recent: [], apiError: '' }
     out.options = out.configured ? await purchaseOptions(env) : []
     out.learned = (await env.SYNC.get('afdian:skus', 'json')) || {}
     out.log = (await env.SYNC.get('afdian:log', 'json')) || []

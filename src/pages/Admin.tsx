@@ -312,6 +312,7 @@ interface AfdianInfo {
   itemId: string
   plansConfigured: number
   plansValid: boolean
+  plansIgnored?: number
   options: { id: string; name: string; price: string; days: number; url: string }[]
   learned: Record<string, { name: string; price: string; days: number | null }>
   log: { at: number; result: string; hinted?: { out_trade_no: string } | null }[]
@@ -345,6 +346,7 @@ function AfdianCard({ adminKey }: { adminKey: string }) {
             <Badge tone={info.configured ? 'income' : 'warn'}>{info.configured ? '凭证已配置' : '未配置 AFDIAN_USER_ID / AFDIAN_TOKEN'}</Badge>
             {info.configured && <Badge tone={info.apiError ? 'expense' : 'income'}>{info.apiError ? '接口连接失败' : '接口连接正常'}</Badge>}
             {!info.plansValid && <Badge tone="warn">AFDIAN_PLANS 不是合法 JSON（已忽略，按商品名识别）</Badge>}
+            {info.plansValid && !!info.plansIgnored && <Badge tone="warn">AFDIAN_PLANS 有 {info.plansIgnored} 项没有真实 ID（已忽略，按规格名识别）</Badge>}
             <span className="text-muted">商品 ID：<span className="font-mono">{info.itemId}</span></span>
           </div>
           {info.apiError && <div className="rounded-xl bg-expense-soft px-3.5 py-2.5 text-expense">{info.apiError}（请检查 AFDIAN_USER_ID 与 AFDIAN_TOKEN 是否填反或有多余空格）</div>}

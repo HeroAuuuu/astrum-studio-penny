@@ -26,14 +26,17 @@ export function limits(env) {
 }
 
 /** Paid plans offered on 爱发电. AFDIAN_PLANS: [{"plan_id":"..","name":"年卡","days":366,"price":"¥30","url":"(optional, may contain {cid})"}] */
-export function plans(env) {
+/** Entries without a real id (e.g. the docs template's placeholder text) are ignored. */
+export const usablePlan = (p) => !!p && typeof p === 'object' && (/^[a-f0-9]{32}$/.test(String(p.plan_id || '')) || !!p.sku_id || !!p.sku_name || /^https:\/\//.test(String(p.url || '')))
+export function rawPlans(env) {
   try {
     const list = JSON.parse(env.AFDIAN_PLANS || '[]')
-    return Array.isArray(list) ? list : []
+    return Array.isArray(list) ? list : null
   } catch {
-    return []
+    return null
   }
 }
+export const plans = (env) => (rawPlans(env) || []).filter(usablePlan)
 
 export const today = () => new Date().toISOString().slice(0, 10)
 
