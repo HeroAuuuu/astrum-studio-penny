@@ -408,7 +408,12 @@ function ReminderSection() {
   return (
     <Section id="reminder" icon={BellRing} title="记账提醒" desc="养成每天记一笔的习惯。">
       <Row label="提醒时间" desc="每天这个时间提醒你">
-        <Input type="time" value={s.reminderTime} onChange={(e) => e.target.value && s.set({ reminderTime: e.target.value })} className="h-9 w-[96px] px-3 text-center text-[14px]" />
+        <Select
+          value={s.reminderTime}
+          onChange={(v) => s.set({ reminderTime: v })}
+          options={[...new Set([...Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`), s.reminderTime])].sort().map((t) => ({ value: t, label: t }))}
+          className="w-28"
+        />
       </Row>
       <div className="mt-2 space-y-2">
         <div className="rounded-xl border border-line p-3.5">

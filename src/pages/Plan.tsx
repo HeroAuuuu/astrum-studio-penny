@@ -17,6 +17,7 @@ import { summarize } from '../lib/stats'
 import { PALETTE } from '../lib/icons'
 import { addTxs } from '../lib/tx'
 import { useCreditStatuses, type CreditStatus } from '../lib/credit'
+import { findSubscriptions, ignoreSubscription, type SubSuggestion } from '../lib/subs'
 
 const SECTIONS = [
   ['plan-budget', '预算'],
@@ -276,12 +277,58 @@ function RecurringCard() {
   const [edit, setEdit] = useState<Partial<Recurring> | null>(null)
   const monthly = round2(list.filter((r) => r.active && r.type === 'expense').reduce((s, r) => s + (r.freq === 'monthly' ? r.amount : r.freq === 'weekly' ? r.amount * 4.33 : r.amount / 12), 0))
   const F = { weekly: '每周', monthly: '每月', yearly: '每年' }
+  // re-scan whenever the ledger or the 固定支出 list changes
+  const txCount = useLiveQuery(() => db.transactions.count(), [], 0)
+  const [subs, setSubs] = useState<SubSuggestion[]>([])
+  useEffect(() => {
+    findSubscriptions().then(setSubs).catch(() => setSubs([]))
+  }, [txCount, list.length])
 
   return (
     <Card className="p-5">
       <CardTitle action={<Button size="sm" variant="soft" onClick={() => setEdit({ type: 'expense', freq: 'monthly', nextDate: today(), categoryId: 'sub', accountId: accs[0]?.id, active: true })}><Plus className="size-4" /> 添加</Button>}>
         <span className="flex items-center gap-1.5"><Repeat className="size-4 text-muted" /> 每月固定收支</span>
       </CardTitle>
+      {subs.length > 0 && (
+        <div className="mb-3 rounded-xl border border-dashed border-line-strong p-3">
+          <div className="mb-2 text-[12.5px] font-medium">发现 {subs.length} 项像是每月固定的支出</div>
+          <div className="space-y-1.5">
+            {subs.map((x) => {
+              const c = cats.find((y) => y.id === x.categoryId)
+              return (
+                <div key={x.key} className="flex items-center gap-2.5">
+                  <CategoryIcon icon={c?.icon} color={c?.color} size="sm" />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[13.5px] font-medium">{x.name}</div>
+                    <div className="text-[11.5px] text-muted">
+                      每月约 {x.day} 号 · {fmt(x.amount)} · 已手动记了 {x.count} 次
+                    </div>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="soft"
+                    onClick={async () => {
+                      await db.recurring.put({ id: uid(), name: x.name, type: 'expense', amount: x.amount, categoryId: x.categoryId, accountId: x.accountId, freq: 'monthly', nextDate: x.nextDate, active: true })
+                      toast.success(`已加入固定支出，${dayjs(x.nextDate).format('M月D日')}起每月自动记账，不用再手动记`)
+                    }}
+                  >
+                    加入
+                  </Button>
+                  <button
+                    onClick={async () => {
+                      await ignoreSubscription(x.key)
+                      setSubs((s) => s.filter((y) => y.key !== x.key))
+                    }}
+                    className="px-1 text-[12px] text-muted hover:text-fg"
+                  >
+                    忽略
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
       {list.length === 0 ? (
         <Empty icon={<CalendarClock className="size-7" />} title="生活费、话费、会员…" desc="添加后到期那天自动记账，不用每月手动记" />
       ) : (

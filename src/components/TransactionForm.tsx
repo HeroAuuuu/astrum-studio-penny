@@ -4,14 +4,14 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRightLeft, CalendarDays, ChevronDown, Copy, Layers, Delete, Trash2, Wallet, Hash, Users, Minus, Plus } from 'lucide-react'
 import { Sheet, toast, confirmDialog } from './ui/overlay'
 import { CategoryIcon, Segmented, Button, Calendar, Listbox, Popover } from './ui'
-import { useAccounts, useCategories } from '../lib/hooks'
+import { useAccounts, useBudgetTotal, useCategories, usePeriod, useRangeTx } from '../lib/hooks'
 import { useUI } from '../store/ui'
 import { useSettings } from '../store/settings'
 import { db, uid, type Transaction, type TxType } from '../lib/db'
 import { addTxs, buildHistory, deleteTxs, runRecurring, updateTx } from '../lib/tx'
 import { installmentPlan } from '../lib/credit'
-import { dayjs, fmt, nowTime, round2, today } from '../lib/format'
-import { guessCategory } from '../lib/stats'
+import { currentPeriodKey, dayjs, fmt, nowTime, round2, today } from '../lib/format'
+import { guessCategory, periodProgress } from '../lib/stats'
 import { budgetAlerts } from '../lib/alerts'
 import { createDebt, deleteDebt } from '../lib/debts'
 import { childrenOf } from '../lib/categories'
@@ -176,6 +176,25 @@ export function TransactionForm() {
       live = false
     }
   }, [form.open, foreign, currency, date, manualRate]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // budget feedback while typing: what is left for today once this is recorded
+  const budget = useBudgetTotal()
+  const curPeriod = usePeriod(currentPeriodKey())
+  const periodTx = useRangeTx(curPeriod.start, curPeriod.end)
+  const todayLeft = useMemo(() => {
+    if (!budget || !periodTx) return null
+    const prog = periodProgress(curPeriod)
+    if (!prog.isCurrent || prog.remaining <= 0) return null
+    let spent = 0
+    let spentToday = 0
+    for (const t of periodTx) {
+      if (t.type !== 'expense' || t.id === edit?.id) continue
+      spent += t.amount
+      if (t.date === today()) spentToday += t.amount
+    }
+    const allowToday = (budget - (spent - spentToday)) / prog.remaining
+    return round2(allowToday - spentToday)
+  }, [budget, periodTx, curPeriod, edit?.id])
 
   const foreignAmount = evalExpr(expr)
   const effRate = manualRate !== null ? parseFloat(manualRate) || 0 : rate?.rate ?? 0
@@ -380,6 +399,20 @@ export function TransactionForm() {
           {hasOp ? foreignAmount : expr || '0'}
         </div>
       </div>
+
+      {type === 'expense' && todayLeft !== null && amount > 0 && date === today() && !inst && !foreign && (() => {
+        const mine = aa && aa.n > 1 ? round2(amount / aa.n) : amount // AA: only your share counts
+        const after = round2(todayLeft - mine)
+        return (
+          <div className={clsx('mt-1.5 px-1 text-[12px]', after < 0 ? 'text-expense' : 'text-muted')}>
+            {after >= 0 ? (
+              <>记完今天还能花 <span className="num font-medium text-fg">{fmt(after)}</span></>
+            ) : (
+              <>这笔会让今天超出 <span className="num font-medium">{fmt(round2(mine - Math.max(todayLeft, 0)))}</span>，之后几天稍微省一点就好</>
+            )}
+          </div>
+        )
+      })()}
 
       <AnimatePresence initial={false}>
         {curOpen && type !== 'transfer' && (
