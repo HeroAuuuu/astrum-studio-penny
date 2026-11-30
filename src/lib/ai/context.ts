@@ -1,3 +1,4 @@
+import { budgetView } from '../budget'
 import { db, getMeta, type Category } from '../db'
 import { currentPeriodKey, dayjs, periodOf, round2, today } from '../format'
 import { summarize, periodProgress } from '../stats'
@@ -23,7 +24,8 @@ export async function buildContext() {
   const s = summarize(txs)
   const budget = await getMeta<number>('budget.total', 0)
   const prog = periodProgress(p)
-  const left = budget ? round2(budget - s.expense) : null
+  const bv = budgetView(budget, txs, await db.recurring.toArray(), p)
+  const left = budget ? bv.left : null
   const { nickname, defaultAccountId, monthStartDay } = useSettings.getState()
   const debts = netByPerson(await db.debts.toArray())
 
@@ -32,8 +34,8 @@ export async function buildContext() {
     `当前账期：${p.start} ~ ${p.end}${monthStartDay !== 1 ? `（每月 ${monthStartDay} 号开始，通常是生活费到账日）` : ''}，已过 ${prog.elapsed} 天，剩 ${prog.remaining} 天`,
     `本期：支出 ${s.expense}，收入 ${s.income}，结余 ${s.balance}，共 ${s.count} 笔`,
     budget
-      ? `月预算 ${budget}，剩余 ${left}，剩余每日可花约 ${prog.remaining ? round2(Math.max(left!, 0) / prog.remaining) : 0}`
-      : '尚未设置月预算',
+      ? `月预算 ${budget}（只管日常开销，不含自动记账的固定支出）：日常已花 ${bv.spent}，剩余 ${left}，剩余每日可花约 ${prog.remaining ? round2(Math.max(left!, 0) / prog.remaining) : 0}；固定支出本期已扣 ${bv.fixedSpent}、待扣 ${bv.fixedPending}`
+      : `尚未设置月预算；固定支出本期已扣 ${bv.fixedSpent}、待扣 ${bv.fixedPending}`,
     nickname ? `用户昵称：${nickname}` : '',
     debts.length ? '未结清往来：' + debts.slice(0, 8).map(([p, v]) => (v > 0 ? `${p} 欠用户 ${v}` : `用户欠 ${p} ${-v}`)).join('，') : '',
     '',

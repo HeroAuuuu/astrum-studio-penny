@@ -210,6 +210,7 @@ function Flow({ onClose, openForm, openQuick }: { onClose: () => void; openForm:
         }
         // budget
         await setMeta('budget.total', num(budget))
+        await setMeta('budget.everyday', true)
         for (const id of ['takeout', 'drink', 'snack', 'game']) {
           if (cats.some((c) => c.id === id)) await db.categories.update(id, { budget: num(caps[id] ?? '') || undefined })
         }

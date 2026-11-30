@@ -1,3 +1,4 @@
+import { budgetView } from '../budget'
 import { convertDrafts, isForeign } from '../fx'
 import { db, getMeta, setMeta, uid, type Debt, type Transaction } from '../db'
 import { createDebt, netByPerson, outstanding, repayDebt } from '../debts'
@@ -366,17 +367,22 @@ export async function execTool(callId: string, name: string, a: Args, ctx: ToolC
       const prog = periodProgress(p)
       const cats = await db.categories.toArray()
       const pm = parentMapOf(cats)
+      const bv = budgetView(total, list, await db.recurring.toArray(), p)
       return {
         output: {
           period: `${p.start} ~ ${p.end}`,
+          note: '月预算只管日常开销；自动记账的固定支出（订阅、话费、分期等）单独列出，不占预算',
           budget: total || null,
-          spent: s.expense,
+          everyday_spent: bv.spent,
+          total_spent: s.expense,
+          fixed_charged: bv.fixedSpent,
+          fixed_pending: bv.fixedPending,
           income: s.income,
-          remaining: total ? round2(total - s.expense) : null,
+          remaining: total ? bv.left : null,
           days_elapsed: prog.elapsed,
           days_remaining: prog.remaining,
-          daily_allowance: total && prog.remaining ? round2(Math.max(total - s.expense, 0) / prog.remaining) : null,
-          pace: total ? `${Math.round((s.expense / total) * 100)}% 预算 / ${Math.round((prog.elapsed / p.days) * 100)}% 时间` : null,
+          daily_allowance: total && prog.remaining ? round2(Math.max(bv.left, 0) / prog.remaining) : null,
+          pace: total ? `${Math.round(bv.ratio * 100)}% 预算 / ${Math.round((prog.elapsed / p.days) * 100)}% 时间` : null,
           categories: cats.filter((c) => c.budget).map((c) => ({ category: c.name, budget: c.budget, spent: spentFor(c.id, s.byCategory, pm) })),
         },
       }

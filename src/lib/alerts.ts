@@ -1,3 +1,4 @@
+import { isFixed } from './budget'
 import { db, getMeta, type Transaction } from './db'
 import { currentPeriodKey, fmt, periodOf } from './format'
 import { toast } from '../components/ui/overlay'
@@ -25,14 +26,15 @@ export async function budgetAlerts(added: Transaction[]) {
     db.categories.toArray(),
   ])
   const exp = all.filter((t) => t.type === 'expense')
-  const after = exp.reduce((s, t) => s + t.amount, 0)
-  const before = after - fresh.reduce((s, t) => s + t.amount, 0)
+  // the monthly budget covers everyday spending only (固定支出 is set aside)
+  const after = exp.filter((t) => !isFixed(t)).reduce((s, t) => s + t.amount, 0)
+  const before = after - fresh.filter((t) => !isFixed(t)).reduce((s, t) => s + t.amount, 0)
   const msgs: string[] = []
 
   if (total > 0) {
     const l = crossed(before, after, total)
-    if (l === 1) msgs.push(`本月预算已超支 ${fmt(after - total)}`)
-    else if (l) msgs.push(`本月预算已用 ${Math.round((after / total) * 100)}%，还剩 ${fmt(total - after)}`)
+    if (l === 1) msgs.push(`本月日常预算已超支 ${fmt(after - total)}`)
+    else if (l) msgs.push(`本月日常预算已用 ${Math.round((after / total) * 100)}%，还剩 ${fmt(total - after)}`)
   }
   const pm = parentMapOf(cats)
   const inCat = (catId: string, id: string) => catId === id || pm.get(catId) === id

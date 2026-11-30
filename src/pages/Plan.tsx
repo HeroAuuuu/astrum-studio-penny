@@ -11,7 +11,7 @@ import { Ring } from '../components/charts/Ring'
 import { DebtsCard } from '../components/DebtsCard'
 import { InvestCard } from '../components/InvestCard'
 import { parentMapOf, spentFor } from '../lib/categories'
-import { db, setMeta, uid, type Goal, type Recurring } from '../lib/db'
+import { db, getMeta, setMeta, uid, type Goal, type Recurring } from '../lib/db'
 import { useAccountBalances, useAccounts, useBudgetTotal, useCategories, usePeriod, useRangeTx } from '../lib/hooks'
 import { currentPeriodKey, dayjs, fmt, round2, today } from '../lib/format'
 import { summarize } from '../lib/stats'
@@ -19,6 +19,7 @@ import { PALETTE } from '../lib/icons'
 import { addTxs } from '../lib/tx'
 import { useCreditStatuses, type CreditStatus } from '../lib/credit'
 import { findSubscriptions, ignoreSubscription, type SubSuggestion } from '../lib/subs'
+import { isFixed, monthlyFixed, useRecurring } from '../lib/budget'
 
 const SECTIONS = [
   ['plan-budget', '预算'],
@@ -82,6 +83,12 @@ function BudgetCard() {
   const p = usePeriod(currentPeriodKey())
   const txs = useRangeTx(p.start, p.end)
   const s = useMemo(() => summarize(txs ?? []), [txs])
+  const recs = useRecurring()
+  const everydaySpent = useMemo(() => round2((txs ?? []).filter((t) => t.type === 'expense' && !isFixed(t)).reduce((a, t) => a + t.amount, 0)), [txs])
+  const fixedMonthly = monthlyFixed(recs)
+  const incomeMonthly = round2(recs.filter((r) => r.active && r.type === 'income' && r.freq === 'monthly').reduce((a, r) => a + r.amount, 0))
+  // existing users set their budget before 固定支出 was split out: offer to subtract it once
+  const acked = useLiveQuery(() => getMeta<boolean>('budget.everyday', false), [], true)
   const [v, setV] = useState('')
   useEffect(() => setV(total ? String(total) : ''), [total])
   const exp = cats.filter((c) => c.type === 'expense' && !c.hidden && !c.parentId)
@@ -94,19 +101,41 @@ function BudgetCard() {
   return (
     <Card className="p-5">
       <CardTitle>月度预算</CardTitle>
+      {!acked && total > 0 && fixedMonthly > 0 && (
+        <div className="mb-4 rounded-xl border border-line bg-surface-2/60 p-3.5 text-[12.5px] leading-relaxed text-fg-2">
+          现在月预算只管<b className="text-fg">日常开销</b>，每月固定支出 {fmt(fixedMonthly)}（订阅、话费、分期等）会提前拿出来单独算，不再占用「今天还能花」。原来的 {fmt(total)} 如果已经包含了固定支出，可以改成 {fmt(round2(Math.max(total - fixedMonthly, 0)))}。
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={async () => {
+                await setMeta('budget.total', round2(Math.max(total - fixedMonthly, 0)))
+                await setMeta('budget.everyday', true)
+                toast.success('已改为日常预算')
+              }}
+            >
+              改成 {fmt(round2(Math.max(total - fixedMonthly, 0)))}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setMeta('budget.everyday', true)}>
+              不用改
+            </Button>
+          </div>
+        </div>
+      )}
       <div className="flex items-center gap-5">
-        <Ring value={total ? s.expense / total : 0} size={112} stroke={10}>
+        <Ring value={total ? everydaySpent / total : 0} size={112} stroke={10}>
           <div className="text-[11px] text-muted">已用</div>
-          <div className="num text-[17px] font-bold">{total ? Math.round((s.expense / total) * 100) : 0}%</div>
+          <div className="num text-[17px] font-bold">{total ? Math.round((everydaySpent / total) * 100) : 0}%</div>
         </Ring>
         <div className="min-w-0 flex-1">
-          <Field label="每月总预算">
+          <Field label="每月日常预算" hint="不含固定支出">
             <div className="flex gap-2">
               <Input inputMode="decimal" value={v} onChange={(e) => setV(e.target.value.replace(/[^\d.]/g, ''))} placeholder="例如 1500" />
               <Button
                 variant="primary"
                 onClick={async () => {
                   await setMeta('budget.total', parseFloat(v) || 0)
+                  await setMeta('budget.everyday', true)
                   toast.success('预算已保存')
                 }}
               >
@@ -115,6 +144,11 @@ function BudgetCard() {
             </div>
           </Field>
           <div className="mt-2 flex flex-wrap gap-1.5">
+            {incomeMonthly > fixedMonthly && (
+              <button onClick={() => setV(String(Math.floor(((incomeMonthly - fixedMonthly) * 0.9) / 50) * 50))} className="rounded-full bg-accent-soft px-2.5 py-1 text-[12px] text-accent">
+                存一成：{Math.floor(((incomeMonthly - fixedMonthly) * 0.9) / 50) * 50}
+              </button>
+            )}
             {quick.map((q) => (
               <button key={q} onClick={() => setV(String(q))} className="rounded-full bg-surface-2 px-2.5 py-1 text-[12px] text-fg-2 hover:bg-accent-soft hover:text-accent">
                 {q}
@@ -123,6 +157,31 @@ function BudgetCard() {
           </div>
         </div>
       </div>
+
+      {(fixedMonthly > 0 || incomeMonthly > 0) && (
+        <div className="mt-4 space-y-1 rounded-xl bg-surface-2/60 px-3.5 py-2.5 text-[12.5px] text-fg-2">
+          <div className="flex justify-between">
+            <span>日常预算</span>
+            <span className="num">{fmt(total)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span>
+              固定支出 <a href="#plan-fixed" className="text-accent">明细</a>
+            </span>
+            <span className="num">{fmt(fixedMonthly)}</span>
+          </div>
+          <div className="flex justify-between border-t border-line pt-1 font-medium text-fg">
+            <span>每月计划支出</span>
+            <span className="num">{fmt(round2(total + fixedMonthly))}</span>
+          </div>
+          {incomeMonthly > 0 && (
+            <div className={clsx('flex justify-between', incomeMonthly - total - fixedMonthly >= 0 ? 'text-income' : 'text-expense')}>
+              <span>固定收入 {fmt(incomeMonthly)}，每月{incomeMonthly - total - fixedMonthly >= 0 ? '能存' : '缺口'}</span>
+              <span className="num">{fmt(Math.abs(round2(incomeMonthly - total - fixedMonthly)))}</span>
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="mt-5 flex items-center justify-between border-t border-line pt-4">
         <div className="text-[14px] font-semibold">分类预算</div>
@@ -280,7 +339,7 @@ function RecurringCard() {
   const cats = useCategories()
   const accs = useAccounts()
   const [edit, setEdit] = useState<Partial<Recurring> | null>(null)
-  const monthly = round2(list.filter((r) => r.active && r.type === 'expense').reduce((s, r) => s + (r.freq === 'monthly' ? r.amount : r.freq === 'weekly' ? r.amount * 4.33 : r.amount / 12), 0))
+  const monthly = monthlyFixed(list)
   const F = { weekly: '每周', monthly: '每月', yearly: '每年' }
   // re-scan whenever the ledger or the 固定支出 list changes
   const txCount = useLiveQuery(() => db.transactions.count(), [], 0)

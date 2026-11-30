@@ -19,6 +19,7 @@ import { currentPeriodKey, dayjs, fmt, round2, shiftPeriod, today } from '../lib
 import { dailySeries, periodProgress, summarize } from '../lib/stats'
 import { useUI } from '../store/ui'
 import { useCreditStatuses } from '../lib/credit'
+import { budgetView, everyday, useRecurring } from '../lib/budget'
 import { useInvestSummary } from '../lib/invest'
 import { useSettings } from '../store/settings'
 import { aiReady } from '../lib/ai/client'
@@ -55,16 +56,21 @@ export default function Dashboard() {
 
   const s = useMemo(() => summarize(txs ?? []), [txs])
   const ps = useMemo(() => summarize(prevTxs ?? []), [prevTxs])
-  const series = useMemo(() => dailySeries(p, txs ?? []), [p, txs])
+  // the budget covers everyday spending; 固定支出 (auto-booked) is set aside and shown separately
+  const recs = useRecurring()
+  const dtx = useMemo(() => everyday(txs ?? []), [txs])
+  const ds = useMemo(() => summarize(dtx), [dtx])
+  const bv = useMemo(() => budgetView(budget, txs ?? [], recs, p), [budget, txs, recs, p])
+  const series = useMemo(() => dailySeries(p, dtx), [p, dtx])
   const prog = periodProgress(p)
-  const left = round2(budget - s.expense)
-  const todaySpent = prog.isCurrent ? s.byDay.get(today())?.expense ?? 0 : 0
+  const left = bv.left
+  const todaySpent = prog.isCurrent ? ds.byDay.get(today())?.expense ?? 0 : 0
   // Allowance for today = what was left before today, spread over remaining days (incl. today)
-  const allowToday = prog.remaining > 0 ? (budget - (s.expense - todaySpent)) / prog.remaining : 0
+  const allowToday = prog.remaining > 0 ? (budget - (ds.expense - todaySpent)) / prog.remaining : 0
   const canSpendToday = round2(Math.max(allowToday - todaySpent, 0))
   const perDay = prog.remaining > 1 ? round2(Math.max(left, 0) / (prog.remaining - 1)) : prog.remaining === 1 ? 0 : 0
   const perDayNow = prog.remaining > 0 ? round2(Math.max(left, 0) / prog.remaining) : 0
-  const budgetRatio = budget ? s.expense / budget : 0
+  const budgetRatio = bv.ratio
   const timeRatio = prog.elapsed / p.days
   const diff = ps.expense ? (s.expense - ps.expense) / ps.expense : 0
   const loading = txs === undefined
@@ -127,13 +133,19 @@ export default function Dashboard() {
               {budget > 0 && (
                 <div className="mt-5">
                   <div className="mb-1.5 flex justify-between text-[12px] text-white/80">
-                    <span>预算 {fmt(budget)} · 已用 {Math.round(budgetRatio * 100)}%</span>
+                    <span>日常预算 {fmt(budget)} · 已用 {Math.round(budgetRatio * 100)}%</span>
                     <span>{left >= 0 ? `剩 ${fmt(left)}` : `超支 ${fmt(-left)}`}</span>
                   </div>
                   <div className="relative h-2.5 overflow-hidden rounded-full bg-white/20">
                     <motion.div className="h-full rounded-full bg-white" initial={{ width: 0 }} animate={{ width: `${Math.min(budgetRatio, 1) * 100}%` }} transition={{ duration: 1, ease: [0.16, 1, 0.3, 1] }} />
                     {prog.isCurrent && <div className="absolute inset-y-0 w-0.5 bg-white/70" style={{ left: `${timeRatio * 100}%` }} title="时间进度" />}
                   </div>
+                  {bv.fixedSpent + bv.fixedPending > 0 && (
+                    <div className="mt-1.5 text-[11.5px] text-white/65">
+                      固定支出另算：已扣 {fmt(bv.fixedSpent)}
+                      {bv.fixedPending > 0 && `，本期还有 ${fmt(bv.fixedPending)} 待扣`}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -188,7 +200,7 @@ export default function Dashboard() {
                 ) : null
               }
             >
-              累计支出 vs 预算节奏
+              日常支出 vs 预算节奏
             </CardTitle>
             <Suspense fallback={<ChartSkeleton />}>
               <PaceChart series={series} budget={budget} />

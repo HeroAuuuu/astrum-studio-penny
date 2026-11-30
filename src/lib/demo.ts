@@ -66,6 +66,7 @@ export async function loadDemo() {
   await db.categories.update('takeout', { budget: 300 })
   await db.categories.update('drink', { budget: 120 })
   await setMeta('budget.total', 2600)
+  await setMeta('budget.everyday', true)
   return txs.length
 }
 

@@ -10,6 +10,7 @@ import { useSettings } from '../store/settings'
 import { db, uid, type Transaction, type TxType } from '../lib/db'
 import { addTxs, buildHistory, deleteTxs, runRecurring, updateTx } from '../lib/tx'
 import { installmentPlan } from '../lib/credit'
+import { todayAllowance } from '../lib/budget'
 import { currentPeriodKey, dayjs, fmt, nowTime, round2, today } from '../lib/format'
 import { guessCategory, periodProgress } from '../lib/stats'
 import { budgetAlerts } from '../lib/alerts'
@@ -185,15 +186,7 @@ export function TransactionForm() {
     if (!budget || !periodTx) return null
     const prog = periodProgress(curPeriod)
     if (!prog.isCurrent || prog.remaining <= 0) return null
-    let spent = 0
-    let spentToday = 0
-    for (const t of periodTx) {
-      if (t.type !== 'expense' || t.id === edit?.id) continue
-      spent += t.amount
-      if (t.date === today()) spentToday += t.amount
-    }
-    const allowToday = (budget - (spent - spentToday)) / prog.remaining
-    return round2(allowToday - spentToday)
+    return todayAllowance(budget, periodTx, prog.remaining, edit?.id).raw
   }, [budget, periodTx, curPeriod, edit?.id])
 
   const foreignAmount = evalExpr(expr)

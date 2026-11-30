@@ -96,7 +96,7 @@ async function periodDigest(key: string) {
   return {
     period: `${p.start} ~ ${p.end}`,
     status: prog.isCurrent ? `进行中：已过 ${prog.elapsed}/${p.days} 天` : '已结束',
-    budget: budget || '未设置',
+    budget: budget ? { everyday_budget: budget, ...(() => { const e = round2(txs.filter((t) => t.type === 'expense' && t.source !== 'recurring').reduce((x, t) => x + t.amount, 0)); return { everyday_spent: e, fixed_spent: round2(s.expense - e), note: '预算只管日常开销，自动记账的固定支出单独算' } })() } : '未设置',
     income: s.income,
     expense: s.expense,
     balance: s.balance,
