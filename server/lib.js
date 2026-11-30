@@ -64,6 +64,11 @@ export async function sha256(text) {
   return hex(await crypto.subtle.digest('SHA-256', enc.encode(text)))
 }
 
+/** Raw HMAC-SHA256(secret, message). */
+export async function hmacBytes(secret, message) {
+  return new Uint8Array(await crypto.subtle.sign('HMAC', await hmacKey(secret), enc.encode(message)))
+}
+
 async function hmacKey(secret) {
   return crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify'])
 }

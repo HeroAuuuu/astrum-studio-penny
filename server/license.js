@@ -5,14 +5,14 @@
 // - Clients get a short-lived HMAC token; the sync endpoint trusts the token without a KV read.
 // - 爱发电 orders are verified against the 爱发电 API before a licence is issued (webhooks are unsigned).
 
-import { md5, plans, sha256, signToken, b64url, unb64url, limits } from './lib.js'
+import { hmacBytes, md5, plans, sha256, signToken, b64url, unb64url, limits } from './lib.js'
 
 const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
 const DAY = 86_400_000
 const TOKEN_TTL = 7 * DAY
 
-export function generateCode() {
-  const bytes = crypto.getRandomValues(new Uint8Array(13)) // 104 bits, 20 chars used
+export function generateCode(seed) {
+  const bytes = seed ? seed.slice(0, 13) : crypto.getRandomValues(new Uint8Array(13)) // 104 bits, 20 chars used
   let bits = 0
   let value = 0
   let out = ''
@@ -58,9 +58,21 @@ export async function loadLicense(env, hash) {
   return raw ? JSON.parse(raw) : null
 }
 
-export async function issueLicense(env, { days = 0, maxDevices, note = '', source = 'admin', order = '' } = {}) {
-  const code = generateCode()
+/**
+ * The code for an 爱发电 order is derived from the order number with a server secret: unguessable, and
+ * the same every time — so a webhook and a redemption racing on one order produce one licence, not two.
+ */
+export async function codeForOrder(env, orderNo) {
+  return generateCode(await hmacBytes(env.LICENSE_PEPPER, `afdian-order-code:v1:${orderNo}`))
+}
+
+export async function issueLicense(env, { days = 0, maxDevices, note = '', source = 'admin', order = '', code: given } = {}) {
+  const code = given || generateCode()
   const hash = await codeHash(env, code)
+  if (given) {
+    const existing = await loadLicense(env, hash)
+    if (existing) return { code, rec: existing }
+  }
   const rec = {
     id: hash.slice(0, 16),
     plan: 'pro',
@@ -324,7 +336,7 @@ export async function fulfillOrder(env, order, { force = false } = {}) {
   } else {
     const g = resolveOrder(env, order)
     if (!g) return { ok: false, reason: 'unknown-plan' }
-    const issued = await issueLicense(env, { days: g.days, note: `爱发电 ${g.name} ${order.out_trade_no}`.trim(), source: 'afdian', order: order.out_trade_no })
+    const issued = await issueLicense(env, { days: g.days, note: `爱发电 ${g.name} ${order.out_trade_no}`.trim(), source: 'afdian', order: order.out_trade_no, code: await codeForOrder(env, order.out_trade_no) })
     code = issued.code
     await env.SYNC.put(key, JSON.stringify({ box: await seal(env, code), id: issued.rec.id, at: Date.now() }))
     await learnSkus(env, order).catch(() => {})
