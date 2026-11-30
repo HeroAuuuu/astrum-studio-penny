@@ -75,6 +75,12 @@ export interface Settings {
   license: LicenseInfo | null
   licenseCheckedAt: number
   reminderTime: string
+  /** App 锁: PBKDF2 hash of the PIN ('' = off), its salt and length, optional WebAuthn credential, relock delay */
+  lockHash: string
+  lockSalt: string
+  lockLen: number
+  lockBioId: string
+  lockAfterMin: number
   set: (patch: Partial<Omit<Settings, 'set' | 'setProvider'>>) => void
   setProvider: (id: string, patch: Partial<ProviderConfig>) => void
 }
@@ -112,6 +118,11 @@ export const useSettings = create<Settings>()(
       license: null,
       licenseCheckedAt: 0,
       reminderTime: '21:30',
+      lockHash: '',
+      lockSalt: '',
+      lockLen: 4,
+      lockBioId: '',
+      lockAfterMin: 1,
       set: (patch) => set(patch),
       setProvider: (id, patch) =>
         set((s) => ({

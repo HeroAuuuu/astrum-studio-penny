@@ -26,7 +26,10 @@ export function Sheet({
   footer,
   wide,
   className,
+  top,
 }: {
+  /** confirmations: above everything (incl. the App 锁 screen) */
+  top?: boolean
   open: boolean
   onClose: () => void
   title?: ReactNode
@@ -51,7 +54,7 @@ export function Sheet({
   return createPortal(
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-6">
+        <div className={clsx('fixed inset-0 flex items-end justify-center md:items-center md:p-6', top ? 'z-[85]' : 'z-50')}>
           <motion.div
             className="absolute inset-0 bg-black/40 backdrop-blur-[2px]"
             initial={{ opacity: 0 }}
@@ -182,7 +185,7 @@ export function ConfirmHost() {
     set(null)
   }
   return (
-    <Sheet open={!!req} onClose={() => close(false)} title={req?.title}>
+    <Sheet open={!!req} onClose={() => close(false)} title={req?.title} top>
       {req?.detail && <div className="whitespace-pre-wrap rounded-xl bg-surface-2 p-3.5 text-[13px] leading-relaxed text-fg-2">{req.detail}</div>}
       <div className="mt-5 flex gap-2.5">
         <Button className="flex-1" onClick={() => close(false)}>

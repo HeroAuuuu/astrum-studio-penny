@@ -14,6 +14,7 @@ import { ensureSeed } from './lib/defaults'
 import { Onboarding, shouldOnboard } from './components/Onboarding'
 import { startPrefsMirror } from './lib/prefsSync'
 import { handleIncoming } from './lib/incoming'
+import { AppLock } from './components/AppLock'
 import { runRecurring } from './lib/tx'
 import { checkReminder } from './lib/reminder'
 import { startAutoSync } from './lib/sync'
@@ -146,6 +147,7 @@ export default function App() {
             </Route>
           </Routes>
         </Suspense>
+        <AppLock />
         <Onboarding />
         <TransactionForm />
         <QuickAI />

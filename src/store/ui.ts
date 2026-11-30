@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { Transaction } from '../lib/db'
+import { useSettings } from './settings'
 import type { TxDraft } from '../lib/tx'
 
 interface UI {
@@ -16,6 +17,9 @@ interface UI {
   /** first-run setup (also re-runnable from settings) */
   onboarding: boolean
   setOnboarding: (v: boolean) => void
+  /** App 锁 is showing */
+  locked: boolean
+  setLocked: (v: boolean) => void
 }
 
 export const useUI = create<UI>((set) => ({
@@ -30,4 +34,7 @@ export const useUI = create<UI>((set) => ({
   setDetail: (detail) => set({ detail }),
   onboarding: false,
   setOnboarding: (onboarding) => set({ onboarding }),
+  // settings hydrate synchronously from localStorage, so a locked app never flashes its content
+  locked: !!useSettings.getState().lockHash,
+  setLocked: (locked) => set({ locked }),
 }))

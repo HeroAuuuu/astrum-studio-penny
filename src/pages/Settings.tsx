@@ -23,6 +23,7 @@ import { isIOS, isStandalone } from '../lib/install'
 import { InstallGuide } from '../components/InstallGuide'
 import { Row, Section } from '../components/SettingsParts'
 import { AutoEntryGuide } from '../components/AutoEntryGuide'
+import { LockSection } from '../components/LockSettings'
 import { useUI } from '../store/ui'
 import { MembershipSection, SyncSection } from '../components/SyncSettings'
 
@@ -55,6 +56,7 @@ export default function Settings() {
           <ManageSection />
           <MembershipSection />
           <SyncSection />
+          <LockSection />
           <DataSection />
           <About />
         </div>
