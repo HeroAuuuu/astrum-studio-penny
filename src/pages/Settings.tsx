@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import clsx from 'clsx'
 import { useEffect, useRef, useState } from 'react'
 import { Check, ChevronRight, Database, Download, Eye, EyeOff, ExternalLink, FileSpreadsheet, KeyRound, Monitor, Moon, Palette, RefreshCw, Shield, Cpu, Sun, Tags, Trash2, Upload, User, Wallet, Zap, Plus, Archive, Code2, BellRing, CalendarPlus, Brain, X } from 'lucide-react'
@@ -34,10 +35,6 @@ const ACCENTS: { id: Accent; color: string; name: string }[] = [
 ]
 
 export default function Settings() {
-  useEffect(() => {
-    const id = location.hash.slice(1)
-    if (id) setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80)
-  }, [])
   return (
     <Page>
       <PageHeader title="设置" sub="账本保存在本机；开启同步后会加密备份到云端" />
@@ -661,6 +658,11 @@ function DataSection() {
 
   return (
     <Section id="data" icon={Database} title="数据" desc="定期导出备份，换设备或清理浏览器前一定要备份哦。">
+      <Row label="隐私与安全" desc="数据存在哪里、同步如何加密、我们能看到什么">
+        <Link to="/security" className="inline-flex h-9 items-center gap-1 rounded-xl bg-surface-2 px-3 text-[13px] font-medium text-fg-2 hover:text-fg">
+          查看 <ChevronRight className="size-3.5" />
+        </Link>
+      </Row>
       <input ref={billRef} type="file" accept=".csv,text/csv" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) onBill(f); e.target.value = '' }} />
       <input
         ref={backupRef}

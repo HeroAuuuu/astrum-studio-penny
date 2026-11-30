@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react'
 import { Card } from './ui'
 
-export function Section({ id, icon: Icon, title, children, desc }: { id?: string; icon: LucideIcon; title: string; desc?: string; children: React.ReactNode }) {
+export function Section({ id, icon: Icon, title, children, desc }: { id?: string; icon: LucideIcon; title: string; desc?: React.ReactNode; children: React.ReactNode }) {
   return (
     <Card id={id} className="scroll-mt-24 p-5">
       <div className="mb-4 flex items-start gap-3">

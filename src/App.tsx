@@ -26,6 +26,7 @@ const Plan = lazy(() => import('./pages/Plan'))
 const Settings = lazy(() => import('./pages/Settings'))
 const Year = lazy(() => import('./pages/Year'))
 const Admin = lazy(() => import('./pages/Admin'))
+const Security = lazy(() => import('./pages/Security'))
 
 function Shortcuts() {
   const nav = useNavigate()
@@ -129,6 +130,7 @@ export default function App() {
               <Route path="plan" element={<Plan />} />
               <Route path="year" element={<Year />} />
               <Route path="admin" element={<Admin />} />
+              <Route path="security" element={<Security />} />
               <Route path="settings" element={<Settings />} />
               <Route path="*" element={<Dashboard />} />
             </Route>

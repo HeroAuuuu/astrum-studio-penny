@@ -1,6 +1,7 @@
 import clsx from 'clsx'
 import { motion } from 'motion/react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { useEffect } from 'react'
+import { NavLink, Outlet, useLocation, useNavigationType } from 'react-router-dom'
 import { ChartPie, Home, ListOrdered, MessageCircle, Plus, Settings, PenLine, Target, Eye, EyeOff, Search } from 'lucide-react'
 import { useUI } from '../store/ui'
 import { useSettings } from '../store/settings'
@@ -32,7 +33,29 @@ export function Layout() {
   const hide = useSettings((s) => s.hideAmounts)
   const set = useSettings((s) => s.set)
   const loc = useLocation()
+  const navType = useNavigationType()
   const isChat = loc.pathname.startsWith('/ai')
+
+  // a new page starts at the top (or at its #anchor once the lazily loaded page has rendered);
+  // back/forward keeps the browser's own scroll restoration
+  useEffect(() => {
+    if (navType === 'POP' && !loc.hash) return
+    const id = decodeURIComponent(loc.hash.slice(1))
+    if (!id) {
+      window.scrollTo({ top: 0 })
+      return
+    }
+    let tries = 0
+    const t = setInterval(() => {
+      const el = document.getElementById(id)
+      if (el || ++tries > 40) {
+        clearInterval(t)
+        if (el) setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
+        else window.scrollTo({ top: 0 })
+      }
+    }, 50)
+    return () => clearInterval(t)
+  }, [loc.pathname, loc.hash]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="min-h-dvh">

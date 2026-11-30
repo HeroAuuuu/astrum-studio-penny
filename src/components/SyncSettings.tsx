@@ -1,7 +1,8 @@
 import clsx from 'clsx'
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Copy, Crown, ExternalLink, Eye, EyeOff, RefreshCw, Smartphone, X } from 'lucide-react'
+import { Copy, Crown, ExternalLink, Eye, EyeOff, RefreshCw, ShieldCheck, Smartphone, X } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { Button, Field, Input } from './ui'
 import { Sheet, confirmDialog, toast } from './ui/overlay'
 import { Section } from './SettingsParts'
@@ -88,7 +89,19 @@ export function SyncSection() {
   const backendName = BACKENDS.find((b) => b.id === backend)?.name
 
   return (
-    <Section id="sync" icon={RefreshCw} title="多设备同步" desc="端到端加密：数据在你的设备上加密后才离开设备，无论存在哪里都只是无法解读的密文。AI 对话和 API Key 不同步。">
+    <Section
+      id="sync"
+      icon={RefreshCw}
+      title="多设备同步"
+      desc={
+        <>
+          端到端加密：数据在你的设备上加密后才离开设备，无论存在哪里都只是无法解读的密文。AI 对话和 API Key 不同步。{' '}
+          <Link to="/security#sync" className="text-accent">
+            加密细节
+          </Link>
+        </>
+      }
+    >
       {s.syncKey ? (
         <div className="space-y-3">
           <div className="flex items-center gap-3 rounded-xl bg-surface-2 px-3.5 py-3">
@@ -473,6 +486,9 @@ export function MembershipSection() {
     <Section id="pro" icon={Crown} title="Penny 会员" desc="会员解锁官方云同步：端到端加密的云端空间，多台设备自动保持一致，也是对作者的支持。记账、AI、坚果云 / GitHub 同步对所有人免费。">
       {pro && lic ? (
         <div className="space-y-3">
+          <Link to="/security#cloud" className="flex items-center gap-1.5 text-[12.5px] text-muted hover:text-fg">
+            <ShieldCheck className="size-3.5" /> 官方云端的安全措施
+          </Link>
           <div className="rounded-xl bg-hero px-4 py-3.5 text-hero-fg">
             <div className="text-[12px] text-white/60">当前方案</div>
             <div className="mt-0.5 text-[17px] font-semibold">Penny 会员</div>
