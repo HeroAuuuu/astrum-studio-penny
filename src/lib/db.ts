@@ -3,6 +3,20 @@ import { MEAL_CHILDREN } from './defaults'
 
 export type TxType = 'expense' | 'income' | 'transfer'
 
+/** A purchase made in another currency: `amount` on the transaction is the CNY value. */
+export interface FxInfo {
+  /** ISO code, e.g. USD */
+  cur: string
+  /** amount in that currency */
+  amt: number
+  /** CNY per 1 unit */
+  rate: number
+  /** day the rate is from */
+  on: string
+  /** rate typed by the user (e.g. the card's actual rate) */
+  manual?: boolean
+}
+
 export interface Transaction {
   id: string
   type: TxType
@@ -16,6 +30,7 @@ export interface Transaction {
   note: string
   tags: string[]
   source?: 'manual' | 'ai' | 'import' | 'recurring' | 'image'
+  fx?: FxInfo
   createdAt: number
   updatedAt: number
 }

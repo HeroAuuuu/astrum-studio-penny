@@ -7,16 +7,17 @@ import { runAI, extractJSON, resolveConfig } from './client'
 import { buildContext, personaPrompt } from './context'
 import { getPreset } from './providers'
 import { parentMapOf, rollup, spentFor } from '../categories'
+import { convertDrafts, isForeign } from '../fx'
 
 const DRAFT_SCHEMA = `只输出 JSON，不要任何解释，格式：
-{"items":[{"type":"expense|income|transfer","amount":12.5,"category_id":"分类id","account_id":"账户id","to_account_id":"仅转账","date":"YYYY-MM-DD","time":"HH:mm(可选)","note":"简短备注，如店名/物品"}]}`
+{"items":[{"type":"expense|income|transfer","amount":12.5,"category_id":"分类id","account_id":"账户id","to_account_id":"仅转账","date":"YYYY-MM-DD","time":"HH:mm(可选)","note":"简短备注，如店名/物品","currency":"仅外币消费时填 ISO 代码，如 USD/JPY/HKD/EUR，amount 写外币金额；人民币不填"}]}`
 
 async function sanitize(items: Record<string, unknown>[]): Promise<TxDraft[]> {
   const [cats, accs] = await Promise.all([db.categories.toArray(), db.accounts.toArray()])
   const catIds = new Set(cats.map((c) => c.id))
   const accIds = new Set(accs.map((a) => a.id))
   const def = useSettings.getState().defaultAccountId
-  return items
+  const drafts = items
     .map((i) => {
       const type = i.type === 'income' || i.type === 'transfer' ? i.type : 'expense'
       return {
@@ -29,9 +30,12 @@ async function sanitize(items: Record<string, unknown>[]): Promise<TxDraft[]> {
         time: /^\d{1,2}:\d{2}$/.test(String(i.time)) ? (i.time as string) : undefined,
         note: String(i.note ?? '').slice(0, 60),
         source: 'ai',
+        ...(isForeign(i.currency as string) ? { currency: String(i.currency).toUpperCase() } : {}),
       } as TxDraft
     })
     .filter((d) => d.amount > 0)
+  // foreign spending: convert at that day's rate
+  return convertDrafts(drafts)
 }
 
 /** "早饭5 午饭食堂14 晚上和室友火锅AA 68，昨天打车23" → drafts */

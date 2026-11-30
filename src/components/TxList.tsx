@@ -1,3 +1,4 @@
+import { fmtForeign } from '../lib/fx'
 import clsx from 'clsx'
 import { motion, useMotionValue, useTransform } from 'motion/react'
 import { useRef } from 'react'
@@ -91,8 +92,15 @@ export function TxRow({ t, index = 0 }: { t: Transaction; index?: number }) {
           ))}
         </div>
       </div>
-      <div className={clsx('num shrink-0 text-[15px] font-semibold', t.type === 'income' ? 'text-income' : isTransfer ? 'text-fg-2' : 'text-fg')}>
-        {fmt(t.type === 'income' ? t.amount : isTransfer ? t.amount : -t.amount, { sign: t.type === 'income' })}
+      <div className="shrink-0 text-right">
+        <div className={clsx('num text-[15px] font-semibold', t.type === 'income' ? 'text-income' : isTransfer ? 'text-fg-2' : 'text-fg')}>
+          {fmt(t.type === 'income' ? t.amount : isTransfer ? t.amount : -t.amount, { sign: t.type === 'income' })}
+        </div>
+        {t.fx && (
+          <div className="num text-[11px] leading-tight text-muted" title={`1 ${t.fx.cur} = ${t.fx.rate} 元（${t.fx.on}${t.fx.manual ? '，手动' : ''}）`}>
+            {fmtForeign(t.fx.amt, t.fx.cur)}
+          </div>
+        )}
       </div>
     </motion.button>
     </motion.div>

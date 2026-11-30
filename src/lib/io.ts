@@ -47,9 +47,9 @@ export async function exportCSV() {
   const cn = new Map(cats.map((c) => [c.id, c.name]))
   const an = new Map(accs.map((a) => [a.id, a.name]))
   const T = { expense: '支出', income: '收入', transfer: '转账' }
-  const rows = [['日期', '时间', '类型', '金额', '分类', '账户', '转入账户', '备注', '标签']]
+  const rows = [['日期', '时间', '类型', '金额', '分类', '账户', '转入账户', '备注', '标签', '原币', '原币金额', '汇率']]
   for (const t of txs)
-    rows.push([t.date, t.time ?? '', T[t.type], String(t.amount), cn.get(t.categoryId) ?? '', an.get(t.accountId) ?? '', t.toAccountId ? an.get(t.toAccountId) ?? '' : '', t.note, t.tags.join(' ')])
+    rows.push([t.date, t.time ?? '', T[t.type], String(t.amount), cn.get(t.categoryId) ?? '', an.get(t.accountId) ?? '', t.toAccountId ? an.get(t.toAccountId) ?? '' : '', t.note, t.tags.join(' '), t.fx?.cur ?? '', t.fx ? String(t.fx.amt) : '', t.fx ? String(t.fx.rate) : ''])
   const csv = '﻿' + rows.map((r) => r.map((c) => (/[",\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(',')).join('\n')
   download(`penny-${dayjs().format('YYYYMMDD')}.csv`, csv, 'text/csv;charset=utf-8')
 }

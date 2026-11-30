@@ -14,6 +14,11 @@ export interface TxDraft {
   note?: string
   tags?: string[]
   source?: Transaction['source']
+  /** AI/import: amount is in this currency (converted by convertDrafts) */
+  currency?: string
+  fx?: Transaction['fx']
+  /** conversion failed; amount is still in `currency` */
+  fxError?: string
 }
 
 export function buildTx(d: TxDraft, defaults: { accountId: string }): Transaction {
@@ -33,6 +38,7 @@ export function buildTx(d: TxDraft, defaults: { accountId: string }): Transactio
     note: (d.note || '').trim(),
     tags: d.tags ?? [],
     source: d.source ?? 'manual',
+    ...(d.fx ? { fx: d.fx } : {}),
     createdAt: now,
     updatedAt: now,
   }

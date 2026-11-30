@@ -14,6 +14,7 @@ import { guessCategory } from '../lib/stats'
 import { budgetAlerts } from '../lib/alerts'
 import { createDebt, deleteDebt } from '../lib/debts'
 import { childrenOf } from '../lib/categories'
+import { CURRENCIES, currencyOf, fmtForeign, fxInfo, getRate, isForeign, type Rate } from '../lib/fx'
 
 export interface QuickPick {
   type: 'expense' | 'income'
@@ -85,6 +86,13 @@ export function TransactionForm() {
   /** AA split: n people in total (including me) and who the others are. */
   const [aa, setAa] = useState<{ n: number; names: string } | null>(null)
   const [picks, setPicks] = useState<QuickPick[]>([])
+  // foreign currency: `expr` is in `currency`; the transaction stores CNY = amount × rate
+  const [currency, setCurrency] = useState('CNY')
+  const [curOpen, setCurOpen] = useState(false)
+  const [rate, setRate] = useState<Rate | null>(null)
+  const [rateState, setRateState] = useState<'idle' | 'loading' | 'error'>('idle')
+  const [rateErr, setRateErr] = useState('')
+  const [manualRate, setManualRate] = useState<string | null>(null)
   const history = useRef<Map<string, string>>(undefined)
   const dateRef = useRef<HTMLInputElement>(null)
   const noteRef = useRef<HTMLInputElement>(null)
@@ -104,6 +112,13 @@ export function TransactionForm() {
     setTime(src?.time)
     setNote([src?.note ?? '', ...(src?.tags ?? []).map((t) => `#${t}`)].filter(Boolean).join(' '))
     setAa(null)
+    const fx = form.edit?.fx
+    setCurrency(fx?.cur ?? (src?.amount ? 'CNY' : useSettings.getState().fxCurrency || 'CNY'))
+    if (fx) setExpr(String(fx.amt))
+    setRate(fx ? { rate: fx.rate, date: fx.on, source: '' } : null)
+    setManualRate(fx?.manual ? String(fx.rate) : null)
+    setRateState('idle')
+    setCurOpen(false)
     buildHistory().then((h) => (history.current = h))
     if (!form.edit && !src?.amount) frequentPicks().then(setPicks).catch(() => setPicks([]))
     else setPicks([])
@@ -139,8 +154,32 @@ export function TransactionForm() {
     if (top < grid.scrollTop || top + el.offsetHeight > grid.scrollTop + grid.clientHeight) grid.scrollTo({ top: top - 8, behavior: 'smooth' })
   }, [categoryId])
 
-  const amount = evalExpr(expr)
+  const foreign = type !== 'transfer' && isForeign(currency)
+  // fetch the rate of the transaction's day (kept as-is when editing an entry with the same currency and day)
+  useEffect(() => {
+    if (!form.open || !foreign || manualRate !== null) return
+    const keep = edit?.fx && edit.fx.cur === currency && edit.date === date
+    if (keep) return
+    let live = true
+    setRateState('loading')
+    getRate(currency, date)
+      .then((r) => live && (setRate(r), setRateState('idle')))
+      .catch((e) => live && (setRate(null), setRateErr((e as Error).message), setRateState('error')))
+    return () => {
+      live = false
+    }
+  }, [form.open, foreign, currency, date, manualRate]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const foreignAmount = evalExpr(expr)
+  const effRate = manualRate !== null ? parseFloat(manualRate) || 0 : rate?.rate ?? 0
+  const amount = foreign ? round2(foreignAmount * effRate) : foreignAmount
   const hasOp = /[+-]/.test(expr.slice(1))
+  const pickCurrency = (code: string) => {
+    setCurrency(code)
+    setManualRate(null)
+    setCurOpen(false)
+    useSettings.getState().set({ fxCurrency: code })
+  }
 
   const press = (k: string) => {
     if (k === 'del') return setExpr((e) => e.slice(0, -1))
@@ -187,10 +226,15 @@ export function TransactionForm() {
       setExpr(String(amount))
       return
     }
-    if (!(amount > 0)) {
+    if (!(foreignAmount > 0)) {
       toast.error('先输入金额哦')
       return
     }
+    if (foreign && !(effRate > 0)) {
+      toast.error(rateState === 'loading' ? '汇率还在获取中，稍等一下' : '没有汇率：请手动填写汇率')
+      return
+    }
+    const fx = foreign ? fxInfo(currency, foreignAmount, { rate: effRate, date: manualRate !== null ? date : rate?.date ?? date }, manualRate !== null) : undefined
     if (type === 'transfer' && (!toAccountId || toAccountId === accountId)) {
       toast.error('请选择不同的转入账户')
       return
@@ -200,7 +244,7 @@ export function TransactionForm() {
     const plain = note.replace(/#\S+/g, '').replace(/\s+/g, ' ').trim()
     try {
       if (edit) {
-        await updateTx(edit.id, { type, amount, categoryId, accountId, toAccountId: type === 'transfer' ? toAccountId : undefined, date, time, note: plain, tags })
+        await updateTx(edit.id, { type, amount, categoryId, accountId, toAccountId: type === 'transfer' ? toAccountId : undefined, date, time, note: plain, tags, fx })
         toast.success('已更新')
         closeForm()
       } else {
@@ -208,7 +252,7 @@ export function TransactionForm() {
         const share = split ? round2(amount / split.n) : 0
         const mine = split ? round2(amount - share * (split.n - 1)) : amount
         const added = await addTxs(
-          [{ type, amount: mine, categoryId, accountId, toAccountId, date, time: date === today() ? time ?? nowTime() : time, note: split ? `${plain || '聚餐'}（AA ${split.n} 人，共 ${fmt(amount)}）` : plain, tags }],
+          [{ type, amount: mine, categoryId, accountId, toAccountId, date, time: date === today() ? time ?? nowTime() : time, note: split ? `${plain || '聚餐'}（AA ${split.n} 人，共 ${fmt(amount)}）` : plain, tags, ...(fx && !split ? { fx } : {}) }],
           { accountId },
         )
         const t = added[0]
@@ -222,7 +266,7 @@ export function TransactionForm() {
         }
         navigator.vibrate?.(8)
         budgetAlerts(added)
-        toast.success(split ? `已记 AA：你的部分 ${fmt(mine)}，待收 ${fmt(round2(amount - mine))}` : `已记一笔 ${fmt(type === 'income' ? amount : -amount, { sign: true })}`, {
+        toast.success(split ? `已记 AA：你的部分 ${fmt(mine)}，待收 ${fmt(round2(amount - mine))}` : `已记一笔 ${fmt(type === 'income' ? amount : -amount, { sign: true })}${fx ? `（${fmtForeign(fx.amt, fx.cur)}）` : ''}`, {
           label: '撤销',
           run: async () => {
             await db.transactions.delete(t.id)
@@ -304,13 +348,91 @@ export function TransactionForm() {
           </div>
         </div>
         <div className={clsx('num min-w-0 truncate text-right text-[34px] font-semibold leading-none', tone)}>
-          <span className="mr-0.5 text-[20px] font-medium text-muted">¥</span>
-          {hasOp ? amount : expr || '0'}
+          {type !== 'transfer' ? (
+            <button
+              type="button"
+              onClick={() => setCurOpen((v) => !v)}
+              className={clsx('mr-1 rounded-lg px-1.5 py-0.5 align-middle text-[15px] font-semibold transition', foreign ? 'bg-fg text-bg' : 'text-muted hover:bg-surface-3')}
+              title="切换币种（外币按当天汇率换算）"
+              aria-label={`币种：${currencyOf(currency)?.name ?? currency}，点击切换`}
+            >
+              {foreign ? currency : '¥'}
+            </button>
+          ) : (
+            <span className="mr-0.5 text-[20px] font-medium text-muted">¥</span>
+          )}
+          {hasOp ? foreignAmount : expr || '0'}
         </div>
       </div>
 
+      <AnimatePresence initial={false}>
+        {curOpen && type !== 'transfer' && (
+          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
+            <div className="mt-2 rounded-2xl border border-line p-2.5">
+              <div className="mb-2 px-1 text-[12px] text-muted">在国外 / 境外消费？选币种后输入外币金额，会按那天的汇率换算成人民币记账。</div>
+              <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
+                {CURRENCIES.map((c) => (
+                  <button
+                    key={c.code}
+                    type="button"
+                    onClick={() => pickCurrency(c.code)}
+                    className={clsx('rounded-xl px-2 py-1.5 text-left transition', currency === c.code ? 'bg-fg text-bg' : 'bg-surface-2/70 hover:bg-surface-2')}
+                  >
+                    <div className="text-[12.5px] font-semibold">{c.code}</div>
+                    <div className={clsx('truncate text-[11px]', currency === c.code ? 'opacity-70' : 'text-muted')}>{c.name}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {foreign && (
+        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 px-1 text-[12.5px] text-fg-2">
+          <span className="num font-semibold text-fg">≈ {fmt(amount)}</span>
+          {manualRate !== null ? (
+            <span className="flex items-center gap-1 text-muted">
+              1 {currency} =
+              <input
+                autoFocus
+                inputMode="decimal"
+                value={manualRate}
+                onChange={(e) => setManualRate(e.target.value.replace(/[^\d.]/g, ''))}
+                className="num h-7 w-20 rounded-lg border border-line bg-surface px-2 text-[12.5px] text-fg outline-none focus:border-accent"
+                aria-label="汇率"
+              />
+              元（手动）
+              <button type="button" onClick={() => setManualRate(null)} className="text-accent">
+                用当天汇率
+              </button>
+            </span>
+          ) : rateState === 'loading' ? (
+            <span className="text-muted">正在获取 {dayjs(date).format('M月D日')} 的汇率…</span>
+          ) : rateState === 'error' ? (
+            <span className="text-expense">
+              {rateErr}
+              <button type="button" onClick={() => setManualRate(rate ? String(rate.rate) : '')} className="ml-1.5 text-accent">
+                手动填汇率
+              </button>
+            </span>
+          ) : rate ? (
+            <span className="text-muted">
+              1 {currency} = {rate.rate} 元 · {dayjs(rate.date).format('M月D日')}
+              {rate.date !== date ? '（最近一个工作日）' : ''}
+              <button type="button" onClick={() => setManualRate(String(rate.rate))} className="ml-1.5 text-accent" title="例如按银行卡实际扣款汇率">
+                改汇率
+              </button>
+            </span>
+          ) : null}
+          <button type="button" onClick={() => pickCurrency('CNY')} className="ml-auto text-muted hover:text-fg">
+            改回人民币
+          </button>
+        </div>
+      )}
+
       {/* Frequent entries: one tap fills everything, then just press 完成 */}
-      {!edit && !expr && type !== 'transfer' && picks.some((q) => q.type === type) && (
+      {!edit && !expr && type !== 'transfer' && !foreign && picks.some((q) => q.type === type) && (
         <div className="no-scrollbar -mx-1 mt-2.5 flex gap-1.5 overflow-x-auto px-1">
           <span className="flex shrink-0 items-center text-[11.5px] text-muted">常用</span>
           {picks

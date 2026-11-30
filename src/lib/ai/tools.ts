@@ -1,3 +1,4 @@
+import { convertDrafts, isForeign } from '../fx'
 import { db, getMeta, setMeta, uid, type Debt, type Transaction } from '../db'
 import { createDebt, netByPerson, outstanding, repayDebt } from '../debts'
 import { fullName, parentMapOf, spentFor, withChildren } from '../categories'
@@ -58,7 +59,8 @@ export const TOOLS: ToolDef[] = [
             type: 'object',
             properties: {
               type: { type: 'string', enum: ['expense', 'income', 'transfer'] },
-              amount: { type: 'number', description: '正数，单位元' },
+              amount: { type: 'number', description: '正数。人民币单位元；外币消费时写外币金额并填 currency' },
+              currency: { type: 'string', description: '仅外币消费：ISO 代码，如 USD、JPY、HKD、EUR。会按当天汇率自动换算成人民币，原币金额会一起保存' },
               category_id: { type: 'string' },
               account_id: { type: 'string' },
               to_account_id: { type: 'string', description: '仅 transfer：转入账户' },
@@ -216,6 +218,7 @@ const compact = (t: Transaction, cats: Map<string, string>, accs: Map<string, st
   ...(t.toAccountId ? { to: accs.get(t.toAccountId) } : {}),
   note: t.note || undefined,
   tags: t.tags?.length ? t.tags : undefined,
+  ...(t.fx ? { original: `${t.fx.amt} ${t.fx.cur} @ ${t.fx.rate}（${t.fx.on}）` } : {}),
 })
 
 async function names() {
@@ -315,9 +318,13 @@ export async function execTool(callId: string, name: string, a: Args, ctx: ToolC
         note: i.note,
         tags: i.tags,
         source: 'ai',
+        ...(isForeign(i.currency) ? { currency: String(i.currency).toUpperCase() } : {}),
       }))
       if (drafts.some((d) => !(d.amount > 0))) return { output: { error: '金额必须是正数' }, error: true }
-      const txs = await addTxs(drafts, { accountId: def })
+      const converted = await convertDrafts(drafts)
+      const failed = converted.find((d) => d.fxError)
+      if (failed) return { output: { error: `${failed.currency} 汇率获取失败：${failed.fxError}。请让用户提供汇率或人民币金额` }, error: true }
+      const txs = await addTxs(converted, { accountId: def })
       budgetAlerts(txs)
       ctx.onUndo?.(callId, { kind: 'add', ids: txs.map((t) => t.id) })
       return { output: { added: txs.length, items: txs.map((t) => compact(t, n.cats, n.accs)) } }

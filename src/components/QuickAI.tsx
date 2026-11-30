@@ -1,3 +1,4 @@
+import { fmtForeign } from '../lib/fx'
 import clsx from 'clsx'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
@@ -83,6 +84,8 @@ export function QuickAI() {
 
   async function commit() {
     if (!drafts?.length) return
+    const bad = drafts.find((d) => d.fxError)
+    if (bad) return toast.error(`「${bad.note || '这笔'}」的 ${bad.currency} 汇率没取到，请把金额改成人民币`)
     const txs = await addTxs(drafts.map((d) => ({ ...d, source: images.length ? 'image' : 'ai' })), { accountId: defaultAccountId })
     budgetAlerts(txs)
     toast.success(`已记 ${txs.length} 笔`, { label: '撤销', run: () => db.transactions.bulkDelete(txs.map((t) => t.id)) })
@@ -238,14 +241,25 @@ export function QuickAI() {
                       <div className="flex items-center gap-1.5 text-[12px] text-muted">
                         <span>{d.type === 'transfer' ? '转账' : c?.name ?? '其他'}</span>·<span>{relDate(d.date!)}</span>·<span>{amap.get(d.accountId ?? defaultAccountId)?.name}</span>
                       </div>
+                      {d.fx && (
+                        <div className="num text-[11.5px] text-muted">
+                          {fmtForeign(d.fx.amt, d.fx.cur)} × {d.fx.rate} · {d.fx.on.slice(5).replace('-', '/')}
+                        </div>
+                      )}
+                      {d.fxError && <div className="text-[11.5px] text-expense">{d.currency} 汇率没取到，请把金额改成人民币</div>}
                     </div>
                     <div className="flex items-center">
-                      <span className={clsx('text-[15px] font-semibold', d.type === 'income' ? 'text-income' : 'text-fg')}>{d.type === 'income' ? '+' : d.type === 'expense' ? '-' : ''}¥</span>
+                      <span className={clsx('text-[15px] font-semibold', d.type === 'income' ? 'text-income' : 'text-fg', d.fxError && 'text-expense')}>{d.type === 'income' ? '+' : d.type === 'expense' ? '-' : ''}{d.fxError ? d.currency + ' ' : '¥'}</span>
                       <input
                         type="number"
                         inputMode="decimal"
                         value={d.amount}
-                        onChange={(e) => update(i, { amount: parseFloat(e.target.value) || 0 })}
+                        onChange={(e) => {
+                          const amount = parseFloat(e.target.value) || 0
+                          // editing the CNY value of a converted line = using your own (e.g. card) rate
+                          if (d.fx) update(i, { amount, fx: { ...d.fx, rate: d.fx.amt ? Math.round((amount / d.fx.amt) * 1e6) / 1e6 : d.fx.rate, manual: true } })
+                          else update(i, { amount, currency: undefined, fxError: undefined })
+                        }}
                         style={{ width: `${Math.max(String(d.amount).length, 1) + 0.5}ch` }}
                         className={clsx('num bg-transparent text-left text-[15px] font-semibold outline-none', d.type === 'income' ? 'text-income' : 'text-fg')}
                       />

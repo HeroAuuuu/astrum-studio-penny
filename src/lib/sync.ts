@@ -20,7 +20,7 @@ type Row = Record<string, unknown>
 export type Snapshot = Record<TableName, Row[]>
 
 /** meta keys that are device-local and must never be synced */
-const LOCAL_META = /^(sync\.|seeded$|insights$|backup\.)/
+const LOCAL_META = /^(sync\.|seeded$|insights$|backup\.|fx:)/
 
 const MAGIC = new TextEncoder().encode('PNY1')
 

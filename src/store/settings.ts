@@ -42,6 +42,8 @@ export interface Settings {
   accent: Accent
   currency: string
   monthStartDay: number
+  /** currency the entry form starts in (remembered while travelling) */
+  fxCurrency: string
   hideAmounts: boolean
   defaultAccountId: string
   nickname: string
@@ -80,6 +82,7 @@ export const useSettings = create<Settings>()(
       accent: 'ink',
       currency: '¥',
       monthStartDay: 1,
+      fxCurrency: 'CNY',
       hideAmounts: false,
       defaultAccountId: 'wechat',
       nickname: '',
