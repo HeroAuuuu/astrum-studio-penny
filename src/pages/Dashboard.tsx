@@ -19,6 +19,7 @@ import { currentPeriodKey, dayjs, fmt, round2, shiftPeriod, today } from '../lib
 import { dailySeries, periodProgress, summarize } from '../lib/stats'
 import { useUI } from '../store/ui'
 import { useCreditStatuses } from '../lib/credit'
+import { useInvestSummary } from '../lib/invest'
 import { useSettings } from '../store/settings'
 import { aiReady } from '../lib/ai/client'
 import { aiInsights, type Insight } from '../lib/ai/features'
@@ -171,6 +172,7 @@ export default function Dashboard() {
 
           {/* full-width nudges go after the first row so they never split hero | side column */}
           <CreditDue className="max-lg:hidden" />
+          <InvestNudge />
           <InstallNudge />
           <BackupNudge count={count} />
 
@@ -314,6 +316,48 @@ function CreditDue({ className }: { className?: string }) {
         </div>
       ))}
     </>
+  )
+}
+
+/** 余额宝 / 零钱通 not updated for over a month (only accounts that are actually used). */
+function InvestNudge() {
+  const sum = useInvestSummary()
+  const nav = useNavigate()
+  const [snoozed, setSnoozed] = useState(() => {
+    try {
+      return Number(localStorage.getItem('penny-invest-snooze') || 0) > Date.now()
+    } catch {
+      return false
+    }
+  })
+  const stale = sum?.accounts.filter((x) => x.stale && (x.balance > 0 || x.account.incomeAt)) ?? []
+  if (snoozed || !stale.length) return null
+  return (
+    <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface px-4 py-3 text-[13px] sm:flex-row sm:items-center lg:col-span-12">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <TrendingUp className="size-4 shrink-0 text-muted" />
+        <span className="text-fg-2">{stale.map((x) => x.account.name).join('、')}一个多月没更新收益了，花 10 秒填一下累计收益，看看攒了多少蚊子肉。</span>
+      </div>
+      <div className="flex shrink-0 gap-2">
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => {
+            try {
+              localStorage.setItem('penny-invest-snooze', String(Date.now() + 7 * 86_400_000))
+            } catch {
+              /* noop */
+            }
+            setSnoozed(true)
+          }}
+        >
+          稍后
+        </Button>
+        <Button size="sm" variant="primary" onClick={() => nav('/plan#plan-invest')}>
+          去更新
+        </Button>
+      </div>
+    </div>
   )
 }
 

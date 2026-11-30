@@ -70,6 +70,7 @@ function analyse(year: number, txs: Transaction[]) {
     notes.set(t.note, v)
   }
   const frequent = [...notes.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 5)
+  const invest = round2(txs.filter((t) => t.type === 'income' && t.categoryId === 'invest').reduce((a, t) => a + t.amount, 0))
   const lateNight = exp.filter((t) => t.time && (t.time >= '22:00' || t.time < '05:00'))
   const drink = exp.filter((t) => t.categoryId === 'drink')
   const takeout = exp.filter((t) => t.categoryId === 'takeout')
@@ -87,6 +88,7 @@ function analyse(year: number, txs: Transaction[]) {
     topWeekday,
     frequent,
     lateNight: { n: lateNight.length, amt: round2(lateNight.reduce((a, t) => a + t.amount, 0)) },
+    invest,
     drink: { n: drink.length, amt: round2(drink.reduce((a, t) => a + t.amount, 0)) },
     takeout: { n: takeout.length, amt: round2(takeout.reduce((a, t) => a + t.amount, 0)) },
   }
@@ -182,6 +184,7 @@ export default function Year() {
             <Fact title="奶茶咖啡" value={`${a.drink.n} 杯`} desc={`共 ${fmt(a.drink.amt)}`} />
             <Fact title="外卖" value={`${a.takeout.n} 单`} desc={`共 ${fmt(a.takeout.amt)}`} />
             <Fact title="深夜消费" value={`${a.lateNight.n} 笔`} desc={`22 点后共 ${fmt(a.lateNight.amt)}`} />
+            {a.invest > 0 && <Fact title="理财收益" value={`+${fmt(a.invest)}`} desc="余额宝、零钱通等，蚊子肉也是肉" />}
             <Fact
               title="最贵的一笔"
               value={a.s.biggest ? fmt(a.s.biggest.amount) : '—'}

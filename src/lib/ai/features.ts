@@ -10,7 +10,8 @@ import { parentMapOf, rollup, spentFor } from '../categories'
 import { convertDrafts, isForeign } from '../fx'
 
 const DRAFT_SCHEMA = `只输出 JSON，不要任何解释，格式：
-{"items":[{"type":"expense|income|transfer","amount":12.5,"category_id":"分类id","account_id":"账户id","to_account_id":"仅转账","date":"YYYY-MM-DD","time":"HH:mm(可选)","note":"简短备注，如店名/物品","currency":"仅外币消费时填 ISO 代码，如 USD/JPY/HKD/EUR，amount 写外币金额；人民币不填"}]}`
+{"items":[{"type":"expense|income|transfer","amount":12.5,"category_id":"分类id","account_id":"账户id","to_account_id":"仅转账","date":"YYYY-MM-DD","time":"HH:mm(可选)","note":"简短备注，如店名/物品","currency":"仅外币消费时填 ISO 代码，如 USD/JPY/HKD/EUR，amount 写外币金额；人民币不填"}]}
+理财收益截图（余额宝 / 零钱通 / 基金的收益明细、每日收益列表）：不要逐日拆成多笔，合并成一笔 income，category_id 用 invest，account_id 用对应的理财账户（如 yuebao、lingqiantong，没有就省略），date 用列表里最新的日期，note 写「余额宝收益（11月1日–11月30日）」这样的区间；只有「累计收益」没有明细时，不要记账，返回空 items。`
 
 async function sanitize(items: Record<string, unknown>[]): Promise<TxDraft[]> {
   const [cats, accs] = await Promise.all([db.categories.toArray(), db.accounts.toArray()])

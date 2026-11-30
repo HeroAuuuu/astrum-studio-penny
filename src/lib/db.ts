@@ -49,7 +49,7 @@ export interface Category {
   parentId?: string
 }
 
-export type AccountKind = 'cash' | 'wechat' | 'alipay' | 'bank' | 'campus' | 'credit' | 'other'
+export type AccountKind = 'cash' | 'wechat' | 'alipay' | 'bank' | 'campus' | 'credit' | 'invest' | 'other'
 
 export interface Account {
   id: string
@@ -63,6 +63,10 @@ export interface Account {
   /** credit accounts (花呗 / 信用卡): statement day and payment due day, 1–28 */
   billDay?: number
   dueDay?: number
+  /** invest accounts (余额宝 / 零钱通 / 基金): the platform's 累计收益 at the last update, when, and the 7-day APR in % */
+  cumIncome?: number
+  incomeAt?: string
+  apr?: number
 }
 
 export interface Recurring {

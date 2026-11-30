@@ -52,6 +52,8 @@ const ACCOUNTS: Omit<Account, 'order'>[] = [
   { id: 'bank', name: '银行卡', kind: 'bank', icon: 'Landmark', color: '#6b5fb8', initial: 0 },
   { id: 'cash', name: '现金', kind: 'cash', icon: 'Banknote', color: '#c9932a', initial: 0 },
   { id: 'huabei', name: '花呗/信用', kind: 'credit', icon: 'CreditCard', color: '#c06c90', initial: 0 },
+  { id: 'yuebao', name: '余额宝', kind: 'invest', icon: 'TrendingUp', color: '#c9932a', initial: 0 },
+  { id: 'lingqiantong', name: '零钱通', kind: 'invest', icon: 'Coins', color: '#3b8046', initial: 0 },
 ]
 
 export const TRANSFER_CATEGORY = 'transfer'

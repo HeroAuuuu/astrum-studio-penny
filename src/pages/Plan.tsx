@@ -9,6 +9,7 @@ import { Button, Card, CardTitle, CategoryIcon, DateField, Empty, Field, Input, 
 import { Sheet, toast, confirmDialog } from '../components/ui/overlay'
 import { Ring } from '../components/charts/Ring'
 import { DebtsCard } from '../components/DebtsCard'
+import { InvestCard } from '../components/InvestCard'
 import { parentMapOf, spentFor } from '../lib/categories'
 import { db, setMeta, uid, type Goal, type Recurring } from '../lib/db'
 import { useAccountBalances, useAccounts, useBudgetTotal, useCategories, usePeriod, useRangeTx } from '../lib/hooks'
@@ -23,6 +24,7 @@ const SECTIONS = [
   ['plan-budget', '预算'],
   ['plan-fixed', '固定收支'],
   ['plan-accounts', '账户'],
+  ['plan-invest', '理财'],
   ['plan-debts', '借还款'],
   ['plan-goals', '心愿'],
 ] as const
@@ -33,7 +35,7 @@ export default function Plan() {
     <Page>
       <PageHeader
         title="规划"
-        sub="预算 · 固定收支 · 账户 · 借还款 · 心愿"
+        sub="预算 · 固定收支 · 账户 · 理财 · 借还款 · 心愿"
         right={
           <Button size="sm" variant="secondary" onClick={() => setOnboarding(true)}>
             <Wand2 className="size-4" /> 引导设置
@@ -58,6 +60,9 @@ export default function Plan() {
           </div>
           <div id="plan-accounts">
             <AccountsCard />
+          </div>
+          <div id="plan-invest">
+            <InvestCard />
           </div>
           <div id="plan-debts">
             <DebtsCard />
