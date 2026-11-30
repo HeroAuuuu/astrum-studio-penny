@@ -51,6 +51,7 @@ export interface Settings {
   temperature: number
   aiPersona: 'buddy' | 'pro' | 'strict'
   aiAutoCategory: boolean
+  /** finished (or skipped) the first-run setup */
   onboarded: boolean
   reminderOn: boolean
   syncKey: string

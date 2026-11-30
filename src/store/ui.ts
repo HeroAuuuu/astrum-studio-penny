@@ -13,6 +13,9 @@ interface UI {
   setPalette: (v: boolean) => void
   detail?: Transaction
   setDetail: (t?: Transaction) => void
+  /** first-run setup (also re-runnable from settings) */
+  onboarding: boolean
+  setOnboarding: (v: boolean) => void
 }
 
 export const useUI = create<UI>((set) => ({
@@ -25,4 +28,6 @@ export const useUI = create<UI>((set) => ({
   palette: false,
   setPalette: (palette) => set({ palette }),
   setDetail: (detail) => set({ detail }),
+  onboarding: false,
+  setOnboarding: (onboarding) => set({ onboarding }),
 }))

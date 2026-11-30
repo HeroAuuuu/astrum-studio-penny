@@ -2,7 +2,8 @@ import clsx from 'clsx'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { motion } from 'motion/react'
 import { useEffect, useMemo, useState } from 'react'
-import { Plus, Target, Repeat, Wallet, PiggyBank, Trash2, CalendarClock, Pause, Play } from 'lucide-react'
+import { Plus, Target, Repeat, Wallet, PiggyBank, Trash2, CalendarClock, Pause, Play, Wand2 } from 'lucide-react'
+import { useUI } from '../store/ui'
 import { Page, PageHeader } from '../components/Layout'
 import { Button, Card, CardTitle, CategoryIcon, Empty, Field, Input, Progress, Select, Segmented, Badge } from '../components/ui'
 import { Sheet, toast, confirmDialog } from '../components/ui/overlay'
@@ -16,17 +17,52 @@ import { summarize } from '../lib/stats'
 import { PALETTE } from '../lib/icons'
 import { addTxs } from '../lib/tx'
 
+const SECTIONS = [
+  ['plan-budget', '预算'],
+  ['plan-fixed', '固定收支'],
+  ['plan-accounts', '账户'],
+  ['plan-debts', '借还款'],
+  ['plan-goals', '心愿'],
+] as const
+
 export default function Plan() {
+  const setOnboarding = useUI((s) => s.setOnboarding)
   return (
     <Page>
-      <PageHeader title="规划" sub="预算 · 借还款 · 心愿 · 订阅 · 账户" />
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 [&>*]:min-w-0">
-        <BudgetCard />
+      <PageHeader
+        title="规划"
+        sub="预算 · 固定收支 · 账户 · 借还款 · 心愿"
+        right={
+          <Button size="sm" variant="secondary" onClick={() => setOnboarding(true)}>
+            <Wand2 className="size-4" /> 引导设置
+          </Button>
+        }
+      />
+      {/* quick jump: the page is long on phones */}
+      <nav className="no-scrollbar -mx-4 mb-4 flex gap-1.5 overflow-x-auto px-4 lg:hidden" aria-label="跳到">
+        {SECTIONS.map(([id, label]) => (
+          <button key={id} onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="h-8 shrink-0 rounded-full border border-line bg-surface px-3.5 text-[13px] text-fg-2 transition hover:border-line-strong active:scale-95">
+            {label}
+          </button>
+        ))}
+      </nav>
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 [&>*]:min-w-0 [&_[id^=plan-]]:scroll-mt-[calc(var(--sticky-top)+12px)]">
+        <div id="plan-budget">
+          <BudgetCard />
+        </div>
         <div className="flex flex-col gap-4">
-          <DebtsCard />
-          <GoalsCard />
-          <RecurringCard />
-          <AccountsCard />
+          <div id="plan-fixed">
+            <RecurringCard />
+          </div>
+          <div id="plan-accounts">
+            <AccountsCard />
+          </div>
+          <div id="plan-debts">
+            <DebtsCard />
+          </div>
+          <div id="plan-goals">
+            <GoalsCard />
+          </div>
         </div>
       </div>
     </Page>
@@ -243,10 +279,10 @@ function RecurringCard() {
   return (
     <Card className="p-5">
       <CardTitle action={<Button size="sm" variant="soft" onClick={() => setEdit({ type: 'expense', freq: 'monthly', nextDate: today(), categoryId: 'sub', accountId: accs[0]?.id, active: true })}><Plus className="size-4" /> 添加</Button>}>
-        <span className="flex items-center gap-1.5"><Repeat className="size-4 text-muted" /> 订阅与固定收支</span>
+        <span className="flex items-center gap-1.5"><Repeat className="size-4 text-muted" /> 每月固定收支</span>
       </CardTitle>
       {list.length === 0 ? (
-        <Empty icon={<CalendarClock className="size-7" />} title="会员、话费、生活费…" desc="添加后到期自动记账，再也不会漏记" />
+        <Empty icon={<CalendarClock className="size-7" />} title="生活费、话费、会员…" desc="添加后到期那天自动记账，不用每月手动记" />
       ) : (
         <>
           <div className="mb-3 rounded-xl bg-surface-2 px-3.5 py-2.5 text-[12.5px] text-fg-2">

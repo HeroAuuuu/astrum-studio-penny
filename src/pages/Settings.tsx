@@ -21,6 +21,7 @@ import { exportReminderICS, enableNotifications } from '../lib/reminder'
 import { isIOS, isStandalone } from '../lib/install'
 import { InstallGuide } from '../components/InstallGuide'
 import { Row, Section } from '../components/SettingsParts'
+import { useUI } from '../store/ui'
 import { MembershipSection, SyncSection } from '../components/SyncSettings'
 
 const ACCENTS: { id: Accent; color: string; name: string }[] = [
@@ -379,6 +380,11 @@ function GeneralSection() {
     <Section icon={User} title="通用">
       <Row label="昵称" desc="Penny 会这样称呼你">
         <Input value={s.nickname} onChange={(e) => s.set({ nickname: e.target.value })} placeholder="同学" className="h-9 w-32 text-[14px]" />
+      </Row>
+      <Row label="初始设置" desc="重新设置生活费、常用账户、固定支出和预算">
+        <Button size="sm" variant="secondary" onClick={() => useUI.getState().setOnboarding(true)}>
+          打开引导
+        </Button>
       </Row>
       <Row label="账期起始日" desc="生活费几号到账？按这天切分月份">
         <Select value={String(s.monthStartDay)} onChange={(v) => s.set({ monthStartDay: parseInt(v) })} options={Array.from({ length: 28 }, (_, i) => ({ value: String(i + 1), label: `每月 ${i + 1} 号` }))} className="w-32" />

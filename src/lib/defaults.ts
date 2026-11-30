@@ -71,6 +71,6 @@ export async function ensureSeed() {
       await db.accounts.bulkPut(ACCOUNTS.map((a, i) => ({ ...a, order: i })))
     }
     await setMeta('seeded', true)
-    await setMeta('budget.total', 1500)
+    // no budget until the user picks one (first-run setup or 规划)
   })
 }

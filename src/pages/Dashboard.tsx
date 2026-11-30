@@ -562,7 +562,17 @@ function Welcome() {
           </div>
         </div>
       </motion.div>
-      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+      <button onClick={() => useUI.getState().setOnboarding(true)} className="card mt-4 flex w-full items-center gap-3 p-4 text-left transition hover:border-line-strong">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-fg text-bg">
+          <Wand2 className="size-[18px]" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[14px] font-semibold">一分钟初始设置</span>
+          <span className="block text-[12.5px] text-muted">生活费、常用账户、话费会员等固定支出、每月预算</span>
+        </span>
+        <ChevronRight className="size-4 text-muted" />
+      </button>
+      <div className="mt-3 grid gap-3 sm:grid-cols-3">
         {items.map((it, i) => (
           <motion.button
             key={it.title}

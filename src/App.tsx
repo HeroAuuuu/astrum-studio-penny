@@ -11,6 +11,7 @@ import { Spinner } from './components/ui'
 import Dashboard from './pages/Dashboard'
 import Bills from './pages/Bills'
 import { ensureSeed } from './lib/defaults'
+import { Onboarding, shouldOnboard } from './components/Onboarding'
 import { runRecurring } from './lib/tx'
 import { checkReminder } from './lib/reminder'
 import { startAutoSync } from './lib/sync'
@@ -91,6 +92,10 @@ export default function App() {
     document.addEventListener('visibilitychange', onVisible)
     let stopSync: (() => void) | undefined
     ensureSeed()
+      .then(async () => {
+        // brand-new, empty book: walk through 生活费 / 账户 / 固定支出 / 预算 first (sync joiners skip it once data arrives)
+        if (await shouldOnboard()) useUI.getState().setOnboarding(true)
+      })
       .then(() => (stopSync = startAutoSync()))
       .then(runRecurring)
       .then((n) => n && toast.info(`已自动记入 ${n} 笔周期账目`))
@@ -129,6 +134,7 @@ export default function App() {
             </Route>
           </Routes>
         </Suspense>
+        <Onboarding />
         <TransactionForm />
         <QuickAI />
         <CommandPalette />
