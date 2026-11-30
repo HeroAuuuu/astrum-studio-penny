@@ -87,6 +87,8 @@ export default function Admin() {
     if (key) load()
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const [devOpen, setDevOpen] = useState('')
+
   async function act(id: string, body: Record<string, unknown>, label: string, danger = false) {
     if (danger && !(await confirmDialog({ title: `${label}？`, detail: `卡密 ${id}`, danger: true, okText: label }))) return
     setBusy(id)
@@ -306,8 +308,8 @@ export default function Admin() {
                     <Button size="sm" variant="ghost" onClick={() => act(x.id, { extendDays: 31 }, '延期 31 天')}>
                       +31 天
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={() => act(x.id, { resetDevices: true }, '重置设备')}>
-                      重置设备
+                    <Button size="sm" variant={devOpen === x.id ? 'secondary' : 'ghost'} className={clsx(x.devs > x.max && 'text-warn')} onClick={() => setDevOpen(devOpen === x.id ? '' : x.id)} title="设备上限与已绑定设备">
+                      设备 {x.devs}/{x.max}
                     </Button>
                     <Button size="sm" variant="ghost" onClick={() => act(x.id, { lifetime: true }, '改为永久')}>
                       改永久
@@ -316,6 +318,7 @@ export default function Admin() {
                       删除
                     </Button>
                   </div>
+                  {devOpen === x.id && <DevicesPanel adminKey={key} id={x.id} onChanged={() => load()} />}
                 </div>
               )
             })}
@@ -329,6 +332,105 @@ export default function Admin() {
         </Card>
       </div>
     </Page>
+  )
+}
+
+interface LicenceDevice {
+  id: string
+  name: string
+  at: number
+  seen?: number
+}
+
+/** Per-licence device limit + bound devices (unbind one at a time). */
+function DevicesPanel({ adminKey, id, onChanged }: { adminKey: string; id: string; onChanged: () => void }) {
+  const [lic, setLic] = useState<{ maxDevices: number; devices: LicenceDevice[] } | null>(null)
+  const [max, setMax] = useState(3)
+  const [busy, setBusy] = useState('')
+  const load = () =>
+    api(adminKey, 'get', { id })
+      .then((r) => {
+        setLic(r.licence)
+        setMax(r.licence.maxDevices)
+      })
+      .catch((e) => toast.error((e as Error).message))
+  useEffect(() => {
+    load()
+  }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function update(body: Record<string, unknown>, ok: string) {
+    setBusy(JSON.stringify(body))
+    try {
+      const r = await api(adminKey, 'update', { id, ...body })
+      setLic(r.licence)
+      setMax(r.licence.maxDevices)
+      toast.success(ok)
+      onChanged()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy('')
+    }
+  }
+
+  if (!lic) return <div className="shimmer mt-3 h-20 rounded-xl" />
+  const over = lic.devices.length > max
+  return (
+    <div className="mt-3 space-y-3 rounded-xl bg-surface-2/70 p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-medium">设备上限</span>
+        <div className="flex items-center rounded-lg border border-line bg-surface">
+          <button className="flex size-8 items-center justify-center text-fg-2 disabled:opacity-40" disabled={max <= 1} onClick={() => setMax(max - 1)} aria-label="减少">
+            −
+          </button>
+          <input
+            inputMode="numeric"
+            value={max}
+            onChange={(e) => setMax(Math.max(1, Math.min(20, parseInt(e.target.value.replace(/\D/g, '')) || 1)))}
+            className="num h-8 w-10 bg-transparent text-center text-[13px] outline-none"
+            aria-label="设备上限"
+          />
+          <button className="flex size-8 items-center justify-center text-fg-2 disabled:opacity-40" disabled={max >= 20} onClick={() => setMax(max + 1)} aria-label="增加">
+            +
+          </button>
+        </div>
+        <span className="text-muted">台（1–20）</span>
+        <Button size="sm" variant="primary" disabled={max === lic.maxDevices} loading={busy === JSON.stringify({ maxDevices: max })} onClick={() => update({ maxDevices: max }, `设备上限改为 ${max} 台`)}>
+          保存
+        </Button>
+      </div>
+      {over && <p className="text-[12px] text-warn">已绑定 {lic.devices.length} 台，超过新上限：已绑定的设备不会被踢下线，但在解绑到 {max} 台以内之前不能再绑定新设备。</p>}
+      <div>
+        <div className="mb-1.5 flex items-center justify-between">
+          <span className="font-medium">已绑定 {lic.devices.length} 台</span>
+          {lic.devices.length > 0 && (
+            <button
+              className="text-[12px] text-muted hover:text-expense"
+              onClick={async () => (await confirmDialog({ title: '解绑全部设备？', detail: '用户需要在每台设备上重新输入卡密。', danger: true, okText: '全部解绑' })) && update({ resetDevices: true }, '已解绑全部设备')}
+            >
+              全部解绑
+            </button>
+          )}
+        </div>
+        {lic.devices.length ? (
+          <ul className="space-y-1">
+            {lic.devices.map((d) => (
+              <li key={d.id} className="flex items-center gap-2 rounded-lg bg-surface px-2.5 py-1.5">
+                <span className="min-w-0 flex-1 truncate">{d.name}</span>
+                <span className="shrink-0 text-[11.5px] text-muted">
+                  绑定 {dayjs(d.at).format('MM-DD')} · 最近 {dayjs(d.seen || d.at).fromNow()}
+                </span>
+                <Button size="sm" variant="ghost" className="text-expense" loading={busy === JSON.stringify({ removeDevice: d.id })} onClick={() => update({ removeDevice: d.id }, `已解绑 ${d.name}`)}>
+                  解绑
+                </Button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-muted">还没有设备绑定</p>
+        )}
+      </div>
+    </div>
   )
 }
 

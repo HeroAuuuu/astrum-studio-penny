@@ -2,7 +2,8 @@
 //   GET  /api/admin/stats                       licence & sync-space counts
 //   GET  /api/admin/list?cursor=&q=             licences (metadata only)
 //   POST /api/admin/create  { count, days, maxDevices, note }      -> { codes: [...] }
-//   POST /api/admin/update  { id, ban?, unban?, extendDays?, maxDevices?, resetDevices?, note? }
+//   POST /api/admin/get     { id }                licence incl. bound devices
+//   POST /api/admin/update  { id, ban?, unban?, extendDays?, maxDevices? (1-20), resetDevices?, removeDevice?, note?, lifetime? }
 //   POST /api/admin/delete  { id }
 //   POST /api/admin/lookup  { code }            find a licence by its code
 //   POST /api/admin/cleanup                     delete sync spaces left from the free tier (idle > grace days)
@@ -147,6 +148,11 @@ export async function onRequest({ request, env, params }) {
     return rec ? json({ licence: view(rec) }) : error(404, 'not-found', '没有这张卡密')
   }
 
+  if (action === 'get') {
+    const found = await findById(env, String(b.id || ''))
+    return found?.rec ? json({ licence: view(found.rec) }) : error(404, 'not-found', '没有找到这张卡密')
+  }
+
   if (action === 'update' || action === 'delete') {
     const found = await findById(env, String(b.id || ''))
     if (!found?.rec) return error(404, 'not-found', '没有找到这张卡密')
@@ -158,7 +164,8 @@ export async function onRequest({ request, env, params }) {
     if (b.ban) rec.banned = true
     if (b.unban) rec.banned = false
     if (b.resetDevices) rec.devices = []
-    if (b.maxDevices) rec.maxDevices = Math.max(1, Math.min(20, Number(b.maxDevices)))
+    if (b.maxDevices) rec.maxDevices = Math.max(1, Math.min(20, Math.round(Number(b.maxDevices)) || 1))
+    if (b.removeDevice) rec.devices = rec.devices.filter((d) => d.id !== String(b.removeDevice))
     if (typeof b.note === 'string') rec.note = b.note.slice(0, 80)
     if (b.extendDays) {
       const add = Number(b.extendDays) * DAY

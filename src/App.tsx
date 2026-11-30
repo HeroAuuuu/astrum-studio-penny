@@ -95,7 +95,8 @@ export default function App() {
     ensureSeed()
       .then(async () => {
         // brand-new, empty book: walk through 生活费 / 账户 / 固定支出 / 预算 first (sync joiners skip it once data arrives)
-        if (await shouldOnboard()) useUI.getState().setOnboarding(true)
+        // not over the admin console or the security page (people land there directly)
+        if (!/^\/(admin|security)/.test(location.pathname) && (await shouldOnboard())) useUI.getState().setOnboarding(true)
       })
       .then(() => (stopSync = startAutoSync()))
       .then(runRecurring)
