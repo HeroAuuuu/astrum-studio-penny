@@ -57,6 +57,10 @@ export interface Settings {
   onboarded: boolean
   reminderOn: boolean
   syncKey: string
+  /** sync general settings + AI provider/model (per device switch) */
+  syncPrefs: boolean
+  /** also sync AI API keys (end-to-end encrypted, off by default) */
+  syncApiKeys: boolean
   syncLastAt: number
   syncVersion: number | string
   syncBackend: 'official' | 'jianguoyun' | 'webdav' | 'gist'
@@ -94,6 +98,8 @@ export const useSettings = create<Settings>()(
       onboarded: false,
       reminderOn: false,
       syncKey: '',
+      syncPrefs: true,
+      syncApiKeys: false,
       syncLastAt: 0,
       syncVersion: 0,
       syncBackend: 'official',

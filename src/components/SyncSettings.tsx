@@ -3,11 +3,12 @@ import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Copy, Crown, ExternalLink, Eye, EyeOff, RefreshCw, ShieldCheck, Smartphone, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { Button, Field, Input } from './ui'
+import { Button, Field, Input, Switch } from './ui'
 import { Sheet, confirmDialog, toast } from './ui/overlay'
 import { Section } from './SettingsParts'
 import { useSettings, type LicenseInfo, type SyncUsage } from '../store/settings'
 import { db } from '../lib/db'
+import { setSyncApiKeys, setSyncPrefs, syncedKeyCount } from '../lib/prefsSync'
 import { dayjs } from '../lib/format'
 import { deleteCloudCopy, disableSync, generateSyncKey, normalizeSyncKey, onSyncState, syncNow, type SyncResult } from '../lib/sync'
 import { BACKENDS, JIANGUOYUN_URL, type BackendId } from '../lib/syncBackends'
@@ -95,7 +96,7 @@ export function SyncSection() {
       title="多设备同步"
       desc={
         <>
-          端到端加密：数据在你的设备上加密后才离开设备，无论存在哪里都只是无法解读的密文。AI 对话和 API Key 不同步。{' '}
+          端到端加密：数据在你的设备上加密后才离开设备，无论存在哪里都只是无法解读的密文。设置可以一起同步，API Key 需要单独开启，AI 对话不同步。{' '}
           <Link to="/security#sync" className="text-accent">
             加密细节
           </Link>
@@ -130,6 +131,7 @@ export function SyncSection() {
             ) : pro ? (
               <CloudUsage usage={s.syncUsage} lic={s.license} graceDays={cfg?.limits.graceDays ?? 30} />
             ) : null)}
+          <SyncScope />
           <Field label="同步密钥" hint="在其他设备输入它即可加入同步">
             <div className="flex gap-2">
               <Input readOnly value={reveal ? s.syncKey : s.syncKey.replace(/[^-]/g, '•')} className="font-mono text-[13px]" />
@@ -229,6 +231,8 @@ export function SyncSection() {
             </div>
           )}
 
+          <SyncScope />
+
           <div className="grid gap-2 sm:grid-cols-2">
             <Button variant="primary" disabled={!ready || locked} onClick={() => setNewKey(generateSyncKey())}>
               第一台设备：开启同步
@@ -292,6 +296,42 @@ export function SyncSection() {
         </div>
       </Sheet>
     </Section>
+  )
+}
+
+/** What travels with the sync besides the ledger: settings (on by default) and API keys (opt-in). */
+function SyncScope() {
+  const syncPrefs = useSettings((s) => s.syncPrefs)
+  const syncApiKeys = useSettings((s) => s.syncApiKeys)
+  const keyCount = useLiveQuery(() => syncedKeyCount(), [], 0)
+  return (
+    <div className="rounded-xl border border-line px-3.5 py-1">
+      <div className="flex items-start gap-3 py-2.5">
+        <div className="min-w-0 flex-1">
+          <div className="text-[13.5px] font-medium">同步设置</div>
+          <div className="mt-0.5 text-[12px] leading-snug text-muted">昵称、账期起始日、默认账户、主题色、AI 服务商与模型、AI 风格。深浅色、记账提醒、隐藏金额每台设备单独设置。</div>
+        </div>
+        <Switch checked={syncPrefs} onChange={(v) => setSyncPrefs(v).catch((e) => toast.error((e as Error).message))} label="同步设置" />
+      </div>
+      <div className="flex items-start gap-3 border-t border-line py-2.5">
+        <div className="min-w-0 flex-1">
+          <div className="text-[13.5px] font-medium">同步 AI 的 API Key</div>
+          <div className="mt-0.5 text-[12px] leading-snug text-muted">
+            和账本一样加密后同步，服务器看不到。换设备不用重新填 Key；公用电脑上不建议开启。
+            {!syncApiKeys && keyCount > 0 && <span className="text-fg-2"> 其他设备已同步了 {keyCount} 个 Key，开启即可直接使用。</span>}
+          </div>
+        </div>
+        <Switch
+          checked={syncApiKeys}
+          onChange={async (v) => {
+            if (!v && keyCount > 0 && !(await confirmDialog({ title: '停止同步 API Key？', detail: '会从同步数据里删除已同步的 Key，其他设备下次同步后也不再收到。各设备本机已经保存的 Key 不受影响。', okText: '停止同步' }))) return
+            await setSyncApiKeys(v).catch((e) => toast.error((e as Error).message))
+            toast.success(v ? 'API Key 将随同步加密传到你的其他设备' : '已停止同步 API Key')
+          }}
+          label="同步 AI 的 API Key"
+        />
+      </div>
+    </div>
   )
 }
 

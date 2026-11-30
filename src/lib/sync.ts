@@ -13,6 +13,7 @@ import { db, getMeta, setMeta } from './db'
 import { useSettings } from '../store/settings'
 import { ConflictError, JIANGUOYUN_URL, MembershipError, PauseError, gistBackend, officialBackend, webdavBackend, type Backend } from './syncBackends'
 import { isPro } from './license'
+import { applyPrefs } from './prefsSync'
 
 const TABLES = ['transactions', 'categories', 'accounts', 'recurring', 'goals', 'debts', 'reports', 'meta'] as const
 type TableName = (typeof TABLES)[number]
@@ -272,6 +273,8 @@ async function doSync(join = false): Promise<SyncResult> {
     for (const t of TABLES) for (const [k, h] of Object.entries(after[t])) if (before[t][k] !== h) pulled++
     for (const t of TABLES) for (const k of Object.keys(before[t])) if (!(k in after[t])) pulled++
     await applyLocal(merged)
+    // settings / AI config rows that came with the merge
+    await applyPrefs().catch(console.error)
 
     if (officialReadOnly()) {
       // keep the cloud copy as the common base, so local edits are uploaded once membership is back
