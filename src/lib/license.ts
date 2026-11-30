@@ -105,17 +105,19 @@ export function signOutLicense() {
 
 /* ---------------- purchase on 爱发电 ---------------- */
 
+/** Opens 爱发电. Returns true when the order carries our claim id (the app can then activate by itself). */
 export function startPurchase(plan: PlanOption) {
+  const claimable = plan.url.includes('{cid}')
   const cid = [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('')
-  try {
-    localStorage.setItem(CLAIM_KEY, JSON.stringify({ cid, at: Date.now(), plan: plan.name }))
-  } catch {
-    /* noop */
+  if (claimable) {
+    try {
+      localStorage.setItem(CLAIM_KEY, JSON.stringify({ cid, at: Date.now(), plan: plan.name }))
+    } catch {
+      /* noop */
+    }
   }
-  const url = plan.url
-    ? plan.url.replace('{cid}', cid)
-    : `https://afdian.com/order/create?plan_id=${encodeURIComponent(plan.id)}&product_type=0&remark=&custom_order_id=${cid}`
-  window.open(url, '_blank', 'noopener')
+  window.open(plan.url.replace('{cid}', cid), '_blank', 'noopener')
+  return claimable
 }
 
 export function pendingPurchase(): { cid: string; at: number; plan: string } | null {

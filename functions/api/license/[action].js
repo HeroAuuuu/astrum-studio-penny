@@ -7,10 +7,10 @@
 //   GET  /api/license/claim?cid=..  code for an 爱发电 order placed from the app (custom_order_id)
 //   POST /api/license/redeem-order  { orderNo }     exchange a paid 爱发电 order number for a code
 
-import { clientIp, error, json, limits, plans, rateLimit, verifyToken } from '../../../server/lib.js'
+import { clientIp, error, json, limits, rateLimit, verifyToken } from '../../../server/lib.js'
 import {
   STATUS_TEXT, afdianConfigured, afdianQueryOrder, bindDevice, codeHash, deviceHash, fulfillOrder,
-  loadLicense, normalizeCode, saveLicense, status, summary, tokenFor, unseal,
+  loadLicense, normalizeCode, purchaseOptions, saveLicense, status, summary, tokenFor, unseal,
 } from '../../../server/license.js'
 
 const body = async (request) => {
@@ -31,7 +31,7 @@ export async function onRequest({ request, env, params }) {
   if (action === 'config' && request.method === 'GET') {
     return json({
       purchase: afdianConfigured(env),
-      plans: plans(env).map((p) => ({ id: p.plan_id, name: p.name, price: p.price || '', days: Number(p.days) || 0, desc: p.desc || '', url: p.url || '' })),
+      plans: afdianConfigured(env) ? await purchaseOptions(env) : [],
       limits: { free: L.free, pro: L.pro, maxDevices: L.defaultMaxDevices },
     })
   }
@@ -120,7 +120,7 @@ export async function onRequest({ request, env, params }) {
     }
     if (!order) return error(404, 'order-not-found', '没有找到这个订单')
     const r = await fulfillOrder(env, order)
-    if (!r.ok) return error(400, r.reason, r.reason === 'unpaid' ? '订单尚未支付成功' : '这个订单不是会员方案')
+    if (!r.ok) return error(400, r.reason, r.reason === 'unpaid' ? '订单尚未支付成功' : '这个订单不是 Penny 会员商品')
     return json({ code: r.code })
   }
 

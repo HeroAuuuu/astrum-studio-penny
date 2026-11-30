@@ -7,7 +7,8 @@
 //   POST /api/admin/lookup  { code }            find a licence by its code
 
 import { clientIp, error, json, rateLimit, safeEqual } from '../../../server/lib.js'
-import { codeHash, issueLicense, licKey, loadLicense, normalizeCode, saveLicense, summary, status } from '../../../server/license.js'
+import { plans } from '../../../server/lib.js'
+import { afdianApi, afdianConfigured, afdianQueryOrder, fulfillOrder, codeHash, issueLicense, itemId, licKey, loadLicense, normalizeCode, orderView, purchaseOptions, resolveOrder, saveLicense, summary, status } from '../../../server/license.js'
 
 const DAY = 86_400_000
 
@@ -70,6 +71,38 @@ export async function onRequest({ request, env, params }) {
       codes.push({ code, id: rec.id })
     }
     return json({ codes })
+  }
+
+  if (action === 'afdian') {
+    const out = { configured: afdianConfigured(env), itemId: itemId(env), plansConfigured: plans(env).length, plansValid: true, options: [], learned: {}, log: [], recent: [], apiError: '' }
+    try {
+      JSON.parse(env.AFDIAN_PLANS || '[]')
+    } catch {
+      out.plansValid = false
+    }
+    out.options = out.configured ? await purchaseOptions(env) : []
+    out.learned = (await env.SYNC.get('afdian:skus', 'json')) || {}
+    out.log = (await env.SYNC.get('afdian:log', 'json')) || []
+    if (out.configured) {
+      try {
+        const data = await afdianApi(env, 'query-order', { page: 1, per_page: 20 })
+        out.recent = (data?.list || []).map((o) => {
+          const g = resolveOrder(env, o)
+          return { ...orderView(o), grants: g ? (g.days ? `${g.days} 天` : '永久') : null }
+        })
+      } catch (e) {
+        out.apiError = e.message
+      }
+    }
+    return json(out)
+  }
+
+  if (action === 'fulfill') {
+    // manually (re)issue for an order number — same checks as the webhook
+    const o = await afdianQueryOrder(env, String(b.orderNo || '')).catch((e) => ({ error: e.message }))
+    if (!o || o.error) return error(404, 'not-found', o?.error || '爱发电查不到这个订单')
+    const r = await fulfillOrder(env, o)
+    return r.ok ? json({ code: r.code }) : error(400, r.reason, r.reason === 'unpaid' ? '订单未支付' : '不是会员商品')
   }
 
   if (action === 'lookup') {

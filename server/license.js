@@ -138,34 +138,158 @@ export async function unseal(env, box) {
 
 /* ---------------- 爱发电 ---------------- */
 
+/** The Penny membership product on 爱发电 (public id from the item URL); override with AFDIAN_ITEM_ID. */
+export const DEFAULT_AFDIAN_ITEM = 'c43b46baeca611f181f052540025c377'
+export const AFDIAN_SITE = 'https://ifdian.net'
+
 export function afdianConfigured(env) {
   return !!(env.AFDIAN_USER_ID && env.AFDIAN_TOKEN)
 }
 
-/** Look an order up through the official API (the only trustworthy source; webhooks are unsigned). */
-export async function afdianQueryOrder(env, outTradeNo) {
-  const params = JSON.stringify({ out_trade_no: String(outTradeNo) })
+export const itemId = (env) => env.AFDIAN_ITEM_ID || plans(env).find((p) => p.item_id)?.item_id || DEFAULT_AFDIAN_ITEM
+
+/** Call the 爱发电 open API (md5-signed). Tries ifdian.net, then afdian.com. */
+export async function afdianApi(env, path, params) {
+  const p = JSON.stringify(params || {})
   const ts = Math.floor(Date.now() / 1000)
-  const sign = md5(`${env.AFDIAN_TOKEN}params${params}ts${ts}user_id${env.AFDIAN_USER_ID}`)
-  const base = (env.AFDIAN_API_BASE || 'https://afdian.com').replace(/\/$/, '')
-  const res = await fetch(`${base}/api/open/query-order`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ user_id: env.AFDIAN_USER_ID, params, ts, sign }),
-  })
-  const j = await res.json().catch(() => null)
-  if (!j || j.ec !== 200) throw new Error(`afdian query failed: ${j?.em || res.status}`)
-  return (j.data?.list || []).find((o) => o.out_trade_no === String(outTradeNo)) || null
+  const sign = md5(`${env.AFDIAN_TOKEN}params${p}ts${ts}user_id${env.AFDIAN_USER_ID}`)
+  const bases = env.AFDIAN_API_BASE ? [env.AFDIAN_API_BASE] : ['https://ifdian.net', 'https://afdian.com']
+  let last = 'unreachable'
+  for (const base of bases) {
+    try {
+      const res = await fetch(`${base.replace(/\/$/, '')}/api/open/${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ user_id: env.AFDIAN_USER_ID, params: p, ts, sign }),
+      })
+      const j = await res.json().catch(() => null)
+      if (!j) {
+        last = `HTTP ${res.status}`
+        continue
+      }
+      if (j.ec !== 200) throw new Error(`爱发电接口返回错误：${j.em || j.ec}`)
+      return j.data
+    } catch (e) {
+      if (String(e.message).startsWith('爱发电接口返回错误')) throw e
+      last = e.message
+    }
+  }
+  throw new Error(`无法连接爱发电接口（${last}）`)
 }
 
-/** Days granted by an order, or null if it doesn't match a configured plan. */
-export function daysForOrder(env, order) {
-  const plan = plans(env).find((p) => p.plan_id === order.plan_id)
-  if (!plan) return null
-  if (plan.min_amount && Number(order.total_amount) < Number(plan.min_amount)) return null
-  const units = plan.monthly ? Math.max(1, Number(order.month) || 1) : 1
-  return { days: (Number(plan.days) || 0) * units, plan }
+/** Look an order up through the official API (the only trustworthy source; webhooks are unsigned). */
+export async function afdianQueryOrder(env, outTradeNo) {
+  const data = await afdianApi(env, 'query-order', { out_trade_no: String(outTradeNo) })
+  return (data?.list || []).find((o) => o.out_trade_no === String(outTradeNo)) || null
 }
+
+/** Days from a SKU / plan name: 永久 → 0 (lifetime), 年 → 366, 半年 → 186, 季 → 93, 月 → 31, 周 → 7. */
+export function inferDays(name) {
+  const n = String(name || '')
+  if (/永久|终身|买断|lifetime/i.test(n)) return 0
+  if (/半年/.test(n)) return 186
+  if (/年|year/i.test(n)) return 366
+  if (/季|quarter/i.test(n)) return 93
+  if (/月|month/i.test(n)) return 31
+  if (/周|week/i.test(n)) return 7
+  return null
+}
+
+/**
+ * What an order grants, or null if it isn't a Penny membership.
+ * Products (商品): matched by item id; each SKU is resolved by AFDIAN_PLANS (sku_id / sku_name)
+ * or, failing that, by its name ("月卡" / "年卡" / "永久"). Quantity multiplies the days.
+ * Sponsorship plans (方案): matched by plan_id in AFDIAN_PLANS.
+ */
+export function resolveOrder(env, order) {
+  const cfg = plans(env)
+  const skus = Array.isArray(order.sku_detail) ? order.sku_detail : []
+  const minOk = (c) => !c?.min_amount || Number(order.total_amount) >= Number(c.min_amount)
+  if (!skus.length) {
+    const c = cfg.find((p) => p.plan_id && p.plan_id === order.plan_id && !p.sku_id && !p.sku_name)
+    const days = c ? Number(c.days) || 0 : inferDays(order.plan_title || order.title)
+    if (!c && (order.plan_id !== itemId(env) || days === null)) return null
+    if (!minOk(c)) return null
+    const units = c?.monthly ? Math.max(1, Number(order.month) || 1) : 1
+    return { days: days * units, name: c?.name || order.plan_title || '会员' }
+  }
+  const ours = order.plan_id === itemId(env) || cfg.some((p) => p.plan_id === order.plan_id || skus.some((s) => s.sku_id === p.sku_id))
+  if (!ours) return null
+  let total = 0
+  let lifetime = false
+  const names = []
+  for (const s of skus) {
+    const c = cfg.find((p) => p.sku_id && p.sku_id === s.sku_id) || cfg.find((p) => p.sku_name && String(s.name || '').includes(p.sku_name))
+    if (c && !minOk(c)) return null
+    const d = c ? Number(c.days) || 0 : inferDays(s.name)
+    if (d === null) return null
+    if (d === 0) lifetime = true
+    else total += d * Math.max(1, Number(s.count) || 1)
+    names.push(s.name || c?.name || '')
+  }
+  return { days: lifetime ? 0 : total, name: names.filter(Boolean).join(' + ') || '会员' }
+}
+
+/** Remember each SKU of our item seen in a paid order, so the app can link straight to it. */
+export async function learnSkus(env, order) {
+  if (order.plan_id !== itemId(env) || !Array.isArray(order.sku_detail)) return
+  const cur = (await env.SYNC.get('afdian:skus', 'json')) || {}
+  let changed = false
+  const unit = order.sku_detail.length === 1 ? Number(order.total_amount) / Math.max(1, Number(order.sku_detail[0].count) || 1) : null
+  for (const s of order.sku_detail) {
+    if (!s.sku_id) continue
+    const prev = cur[s.sku_id]
+    const next = { name: s.name || prev?.name || '', price: unit ? unit.toFixed(2) : prev?.price || '', days: inferDays(s.name), at: prev?.at || Date.now() }
+    if (!prev || prev.name !== next.name || (unit && prev.price !== next.price)) {
+      cur[s.sku_id] = next
+      changed = true
+    }
+  }
+  if (changed) await env.SYNC.put('afdian:skus', JSON.stringify(cur))
+}
+
+/** Plans to show in the app: explicit config → learned SKUs → the item page. */
+export async function purchaseOptions(env) {
+  const item = itemId(env)
+  const skuLink = (skuId) => `${AFDIAN_SITE}/order/create?product_type=1&plan_id=${item}&sku=${encodeURIComponent(JSON.stringify([{ sku_id: skuId, count: 1 }]))}&custom_order_id={cid}`
+  const cfg = plans(env)
+  const fromCfg = cfg
+    .filter((p) => p.sku_id || p.url || (p.plan_id && p.plan_id !== item))
+    .map((p) => ({
+      id: p.sku_id || p.plan_id,
+      name: p.name || '会员',
+      price: p.price || '',
+      days: Number(p.days) || 0,
+      desc: p.desc || '',
+      url: p.url || (p.sku_id ? skuLink(p.sku_id) : `${AFDIAN_SITE}/order/create?plan_id=${p.plan_id}&product_type=0&custom_order_id={cid}`),
+    }))
+  if (fromCfg.length) return fromCfg
+  const learned = (await env.SYNC.get('afdian:skus', 'json')) || {}
+  const list = Object.entries(learned)
+    .map(([id, s]) => ({ id, name: String(s.name || '会员').replace(/^.*?会员\s*/, '') || s.name, price: s.price ? `¥${Number(s.price).toFixed(2).replace(/\.00$/, '')}` : '', days: s.days ?? 0, desc: '', url: skuLink(id) }))
+    .sort((a, b) => (a.days || 1e9) - (b.days || 1e9))
+  if (list.length) return list
+  return [{ id: item, name: '开通会员', price: '', days: 0, desc: '月卡 / 年卡 / 永久', url: `${AFDIAN_SITE}/item/${item}` }]
+}
+
+/** Keep the last webhook payloads (sanitised) for the admin page. */
+export async function logWebhook(env, entry) {
+  const list = (await env.SYNC.get('afdian:log', 'json')) || []
+  list.unshift({ at: Date.now(), ...entry })
+  await env.SYNC.put('afdian:log', JSON.stringify(list.slice(0, 20)))
+}
+
+export const orderView = (o) => ({
+  out_trade_no: o.out_trade_no,
+  status: o.status,
+  plan_id: o.plan_id,
+  product_type: o.product_type,
+  total_amount: o.total_amount,
+  month: o.month,
+  custom_order_id: o.custom_order_id || '',
+  sku_detail: (o.sku_detail || []).map((s) => ({ sku_id: s.sku_id, name: s.name, count: s.count })),
+  create_time: o.create_time,
+})
 
 /**
  * Turn a verified, paid order into a licence. Idempotent per out_trade_no:
@@ -178,11 +302,12 @@ export async function fulfillOrder(env, order) {
   let code
   if (prev?.box) code = await unseal(env, prev.box)
   else {
-    const d = daysForOrder(env, order)
-    if (!d) return { ok: false, reason: 'unknown-plan' }
-    const issued = await issueLicense(env, { days: d.days, note: `爱发电 ${d.plan.name || ''} ${order.out_trade_no}`.trim(), source: 'afdian', order: order.out_trade_no })
+    const g = resolveOrder(env, order)
+    if (!g) return { ok: false, reason: 'unknown-plan' }
+    const issued = await issueLicense(env, { days: g.days, note: `爱发电 ${g.name} ${order.out_trade_no}`.trim(), source: 'afdian', order: order.out_trade_no })
     code = issued.code
     await env.SYNC.put(key, JSON.stringify({ box: await seal(env, code), id: issued.rec.id, at: Date.now() }))
+    await learnSkus(env, order).catch(() => {})
   }
   const cid = String(order.custom_order_id || '')
   if (/^[a-z0-9]{16,64}$/.test(cid)) {

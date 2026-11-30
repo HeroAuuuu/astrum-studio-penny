@@ -262,6 +262,7 @@ export function MembershipSection() {
   const [orderNo, setOrderNo] = useState('')
   const [busy, setBusy] = useState('')
   const [waiting, setWaiting] = useState(() => !!pendingPurchase())
+  const [manual, setManual] = useState(false)
   const [resetOpen, setResetOpen] = useState(false)
 
   useEffect(() => {
@@ -351,8 +352,8 @@ export function MembershipSection() {
                   <button
                     key={p.id}
                     onClick={() => {
-                      startPurchase(p)
-                      setWaiting(true)
+                      if (startPurchase(p)) setWaiting(true)
+                      else setManual(true)
                     }}
                     className="rounded-xl border border-line p-3.5 text-left transition hover:border-fg"
                   >
@@ -360,10 +361,15 @@ export function MembershipSection() {
                       <span className="text-[14px] font-semibold">{p.name}</span>
                       <span className="num text-[14px] font-semibold">{p.price}</span>
                     </div>
-                    <div className="mt-0.5 text-[12px] text-muted">{p.desc || (p.days ? `${p.days} 天` : '永久')} · 在爱发电付款</div>
+                    <div className="mt-0.5 text-[12px] text-muted">{p.desc || (p.days ? `${p.days} 天` : '永久有效')} · 在爱发电付款</div>
                   </button>
                 ))}
               </div>
+              {manual && !waiting && (
+                <div className="rounded-xl border border-line px-3.5 py-3 text-[12.5px] leading-relaxed text-fg-2">
+                  在爱发电选择方案并付款后，到「我的订单」复制订单号，填到下面的「用爱发电订单号兑换」即可开通。
+                </div>
+              )}
               {waiting && (
                 <div className="rounded-xl border border-line px-3.5 py-3 text-[12.5px] leading-relaxed text-fg-2">
                   付款完成后回到这里，会员会自动激活。

@@ -234,6 +234,10 @@ export default function Admin() {
           </div>
         </Card>
 
+        <div className="lg:col-span-12">
+          <AfdianCard adminKey={key} />
+        </div>
+
         <Card className="p-5 lg:col-span-7">
           <CardTitle
             action={
@@ -300,5 +304,136 @@ export default function Admin() {
         </Card>
       </div>
     </Page>
+  )
+}
+
+interface AfdianInfo {
+  configured: boolean
+  itemId: string
+  plansConfigured: number
+  plansValid: boolean
+  options: { id: string; name: string; price: string; days: number; url: string }[]
+  learned: Record<string, { name: string; price: string; days: number | null }>
+  log: { at: number; result: string; hinted?: { out_trade_no: string } | null }[]
+  recent: { out_trade_no: string; status: number; total_amount: string; custom_order_id: string; sku_detail: { sku_id: string; name: string; count: number }[]; grants: string | null; create_time: number }[]
+  apiError: string
+}
+
+function AfdianCard({ adminKey }: { adminKey: string }) {
+  const [info, setInfo] = useState<AfdianInfo | null>(null)
+  const [err, setErr] = useState('')
+  const [no, setNo] = useState('')
+  const [busy, setBusy] = useState(false)
+  const load = () =>
+    api(adminKey, 'afdian')
+      .then((r) => {
+        setInfo(r)
+        setErr('')
+      })
+      .catch((e) => setErr((e as Error).message))
+  useEffect(() => {
+    load()
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <Card className="p-5">
+      <CardTitle action={<Button size="sm" variant="ghost" onClick={load}><RefreshCw className="size-4" /></Button>}>爱发电</CardTitle>
+      {err && <div className="rounded-xl bg-expense-soft px-3.5 py-2.5 text-[12.5px] text-expense">{err}</div>}
+      {info && (
+        <div className="space-y-4 text-[12.5px]">
+          <div className="flex flex-wrap gap-2">
+            <Badge tone={info.configured ? 'income' : 'warn'}>{info.configured ? '凭证已配置' : '未配置 AFDIAN_USER_ID / AFDIAN_TOKEN'}</Badge>
+            {info.configured && <Badge tone={info.apiError ? 'expense' : 'income'}>{info.apiError ? '接口连接失败' : '接口连接正常'}</Badge>}
+            {!info.plansValid && <Badge tone="warn">AFDIAN_PLANS 不是合法 JSON（已忽略，按商品名识别）</Badge>}
+            <span className="text-muted">商品 ID：<span className="font-mono">{info.itemId}</span></span>
+          </div>
+          {info.apiError && <div className="rounded-xl bg-expense-soft px-3.5 py-2.5 text-expense">{info.apiError}（请检查 AFDIAN_USER_ID 与 AFDIAN_TOKEN 是否填反或有多余空格）</div>}
+
+          <div>
+            <div className="mb-1.5 font-medium">App 里显示的购买选项</div>
+            <div className="flex flex-wrap gap-2">
+              {info.options.map((o) => (
+                <span key={o.id} className="rounded-lg bg-surface-2 px-2.5 py-1.5">
+                  {o.name} {o.price} · {o.days ? `${o.days} 天` : '永久/待识别'} · {o.url.includes('{cid}') ? '付款后自动激活' : '付款后用订单号兑换'}
+                </span>
+              ))}
+            </div>
+            {!Object.keys(info.learned).length && <p className="mt-1.5 text-muted">还没有识别到具体规格。每个规格成交一次后会自动记录，之后 App 里会出现直达该规格、付款后自动激活的按钮。</p>}
+          </div>
+
+          <div>
+            <div className="mb-1.5 font-medium">最近订单（来自爱发电接口）</div>
+            {info.recent.length ? (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[560px] text-left">
+                  <thead className="text-muted">
+                    <tr>
+                      <th className="py-1 pr-3 font-normal">订单号</th>
+                      <th className="py-1 pr-3 font-normal">规格</th>
+                      <th className="py-1 pr-3 font-normal">金额</th>
+                      <th className="py-1 pr-3 font-normal">状态</th>
+                      <th className="py-1 font-normal">发放</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {info.recent.map((o) => (
+                      <tr key={o.out_trade_no} className="border-t border-line">
+                        <td className="py-1.5 pr-3 font-mono text-[11.5px]">{o.out_trade_no}</td>
+                        <td className="py-1.5 pr-3">{o.sku_detail.map((s) => `${s.name}×${s.count}`).join('、') || '—'}</td>
+                        <td className="py-1.5 pr-3">¥{o.total_amount}</td>
+                        <td className="py-1.5 pr-3">{Number(o.status) === 2 ? '已付款' : o.status}</td>
+                        <td className="py-1.5">{o.grants ?? <span className="text-muted">不是会员商品</span>}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="text-muted">{info.configured ? '暂无订单' : '配置凭证后显示'}</p>
+            )}
+          </div>
+
+          <div>
+            <div className="mb-1.5 font-medium">Webhook 记录</div>
+            {info.log.length ? (
+              <ul className="space-y-1">
+                {info.log.map((l, i) => (
+                  <li key={i} className="flex gap-3">
+                    <span className="shrink-0 text-muted">{dayjs(l.at).format('MM-DD HH:mm:ss')}</span>
+                    <span className="font-mono text-[11.5px] text-muted">{l.hinted?.out_trade_no || '—'}</span>
+                    <span>{l.result}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-muted">还没有收到推送。在爱发电开发者页面把 Webhook 设为 https://penny.astrumstudio.top/api/afdian/webhook 后可以点「发送测试」。</p>
+            )}
+          </div>
+
+          <div className="flex gap-2">
+            <Input value={no} onChange={(e) => setNo(e.target.value.trim())} placeholder="按订单号补发卡密" className="font-mono text-[13px]" />
+            <Button
+              loading={busy}
+              disabled={!no}
+              onClick={async () => {
+                setBusy(true)
+                try {
+                  const r = await api(adminKey, 'fulfill', { orderNo: no })
+                  await navigator.clipboard.writeText(r.code).catch(() => {})
+                  toast.success(`卡密 ${r.code}（已复制）`)
+                  load()
+                } catch (e) {
+                  toast.error((e as Error).message)
+                } finally {
+                  setBusy(false)
+                }
+              }}
+            >
+              补发
+            </Button>
+          </div>
+        </div>
+      )}
+    </Card>
   )
 }
