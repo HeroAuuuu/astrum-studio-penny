@@ -11,6 +11,7 @@
  */
 import { db, getMeta, setMeta } from './db'
 import { useSettings } from '../store/settings'
+import { ConflictError, JIANGUOYUN_URL, PauseError, gistBackend, officialBackend, webdavBackend, type Backend } from './syncBackends'
 
 const TABLES = ['transactions', 'categories', 'accounts', 'recurring', 'goals', 'debts', 'reports', 'meta'] as const
 type TableName = (typeof TABLES)[number]
@@ -20,7 +21,6 @@ export type Snapshot = Record<TableName, Row[]>
 /** meta keys that are device-local and must never be synced */
 const LOCAL_META = /^(sync\.|seeded$|insights$|backup\.)/
 
-const ENDPOINT = '/api/sync/'
 const MAGIC = new TextEncoder().encode('PNY1')
 
 /* ---------------- key handling ---------------- */
@@ -214,8 +214,11 @@ async function applyLocal(merged: Snapshot) {
 export interface SyncResult {
   pulled: number
   pushed: boolean
-  version: number
+  version: string
 }
+
+let lastPush = 0
+const MIN_PUSH_GAP = 30_000
 
 let running: Promise<SyncResult> | null = null
 
@@ -225,20 +228,32 @@ export function syncNow(opts: { join?: boolean } = {}): Promise<SyncResult> {
   return running
 }
 
+/** The storage the user picked, wired with the credentials from settings. */
+async function currentBackend(key: string): Promise<Backend> {
+  const s = useSettings.getState()
+  switch (s.syncBackend) {
+    case 'jianguoyun':
+      return webdavBackend({ url: s.syncDav.url || JIANGUOYUN_URL, user: s.syncDav.user, pass: s.syncDav.pass }, true)
+    case 'webdav':
+      return webdavBackend(s.syncDav, false)
+    case 'gist':
+      return gistBackend(s.syncGist, (gistId) => useSettings.getState().set({ syncGist: { ...useSettings.getState().syncGist, gistId } }))
+    default:
+      return officialBackend(await syncId(key))
+  }
+}
+
 async function doSync(join = false): Promise<SyncResult> {
   const key = useSettings.getState().syncKey
   if (!key) throw new Error('还没有设置同步密钥')
-  const id = await syncId(key)
+  const backend = await currentBackend(key)
   for (let attempt = 0; attempt < 4; attempt++) {
-    const res = await fetch(ENDPOINT + id, { cache: 'no-store' })
-    let version = 0
+    const r = await backend.get()
     let remote: Snapshot = {} as Snapshot
-    if (res.ok) {
-      version = Number(res.headers.get('x-sync-version') ?? 1)
-      remote = await decrypt(key, new Uint8Array(await res.arrayBuffer()))
-    } else if (res.status === 404) {
-      if (join) throw new Error('云端没有找到这个同步密钥的数据，请检查密钥是否输入正确')
-    } else throw new Error(`同步服务暂时不可用（${res.status}）`)
+    if (r.data) remote = await decrypt(key, r.data)
+    else if (join) {
+      throw new Error(useSettings.getState().syncBackend === 'official' ? '云端没有找到这个同步密钥的数据，请检查密钥是否输入正确' : '这个存储里还没有 Penny 的同步数据，请先在另一台设备上开启同步')
+    }
 
     const base = await getMeta<Base>('sync.base', {})
     const local = await localSnapshot()
@@ -250,18 +265,22 @@ async function doSync(join = false): Promise<SyncResult> {
     for (const t of TABLES) for (const k of Object.keys(before[t])) if (!(k in after[t])) pulled++
     await applyLocal(merged)
 
-    const remoteSame = res.ok && sameBase(baseOf(remote), after)
-    if (remoteSame) {
+    if (r.data && sameBase(baseOf(remote), after)) {
       await setMeta('sync.base', after)
-      useSettings.getState().set({ syncLastAt: Date.now(), syncVersion: version })
-      return { pulled, pushed: false, version }
+      useSettings.getState().set({ syncLastAt: Date.now(), syncVersion: r.version, syncPausedUntil: 0, syncPauseReason: '' })
+      return { pulled, pushed: false, version: r.version }
     }
-    const put = await fetch(ENDPOINT + id, { method: 'PUT', headers: { 'x-sync-base': String(version) }, body: (await encrypt(key, merged)) as BodyInit })
-    if (put.status === 409) continue // someone else pushed meanwhile — pull, merge again
-    if (!put.ok) throw new Error(put.status === 413 ? '数据太大，无法同步' : `上传失败（${put.status}）`)
-    const { version: v } = await put.json()
+    let v: string
+    try {
+      v = await backend.put(await encrypt(key, merged), r.version)
+    } catch (e) {
+      if (e instanceof ConflictError) continue // someone else wrote meanwhile — pull and merge again
+      if (e instanceof PauseError) useSettings.getState().set({ syncPausedUntil: e.until, syncPauseReason: e.message })
+      throw e
+    }
     await setMeta('sync.base', after)
-    useSettings.getState().set({ syncLastAt: Date.now(), syncVersion: v })
+    lastPush = Date.now()
+    useSettings.getState().set({ syncLastAt: Date.now(), syncVersion: v, syncPausedUntil: 0, syncPauseReason: '' })
     return { pulled, pushed: true, version: v }
   }
   throw new Error('同步冲突过多，请稍后再试')
@@ -271,12 +290,12 @@ async function doSync(join = false): Promise<SyncResult> {
 export async function deleteCloudCopy() {
   const key = useSettings.getState().syncKey
   if (!key) return
-  await fetch(ENDPOINT + (await syncId(key)), { method: 'DELETE' })
+  await (await currentBackend(key)).remove()
   await disableSync()
 }
 
 export async function disableSync() {
-  useSettings.getState().set({ syncKey: '', syncLastAt: 0, syncVersion: 0 })
+  useSettings.getState().set({ syncKey: '', syncLastAt: 0, syncVersion: 0, syncPausedUntil: 0, syncPauseReason: '' })
   await db.meta.delete('sync.base')
 }
 
@@ -293,7 +312,12 @@ function emit(s: { state: 'idle' | 'syncing' | 'error'; error?: string }) {
 }
 
 export async function autoSync() {
-  if (!useSettings.getState().syncKey || !navigator.onLine) return
+  const st = useSettings.getState()
+  if (!st.syncKey || !navigator.onLine) return
+  if (st.syncPausedUntil > Date.now()) {
+    emit({ state: 'error', error: st.syncPauseReason || '同步已暂停' })
+    return
+  }
   emit({ state: 'syncing' })
   try {
     await syncNow()
@@ -306,7 +330,9 @@ export async function autoSync() {
 function markDirty() {
   if (applying || !useSettings.getState().syncKey) return
   clearTimeout(dirtyTimer)
-  dirtyTimer = setTimeout(autoSync, 6000)
+  // coalesce edits: wait for a quiet moment, and never upload more than every 30s
+  const wait = Math.max(15_000, lastPush + MIN_PUSH_GAP - Date.now())
+  dirtyTimer = setTimeout(autoSync, wait)
 }
 
 export function startAutoSync() {

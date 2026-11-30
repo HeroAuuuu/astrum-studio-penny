@@ -14,6 +14,19 @@ export interface ProviderConfig {
   contextWindow?: number
 }
 
+export interface LicenseInfo {
+  plan: string
+  expiresAt: number
+  days: number
+  activatedAt: number
+  maxDevices: number
+  devices: { id: string; name: string; at: number; seen: number }[]
+  /** this device's id as the server knows it */
+  device?: string
+  /** set when the server reported a problem (expired, banned, device removed) */
+  problem?: string
+}
+
 export interface Settings {
   theme: Theme
   accent: Accent
@@ -32,7 +45,16 @@ export interface Settings {
   reminderOn: boolean
   syncKey: string
   syncLastAt: number
-  syncVersion: number
+  syncVersion: number | string
+  syncBackend: 'official' | 'jianguoyun' | 'webdav' | 'gist'
+  syncDav: { url: string; user: string; pass: string }
+  syncGist: { token: string; gistId?: string }
+  syncPausedUntil: number
+  syncPauseReason: string
+  /** membership */
+  licenseToken: string
+  license: LicenseInfo | null
+  licenseCheckedAt: number
   reminderTime: string
   set: (patch: Partial<Omit<Settings, 'set' | 'setProvider'>>) => void
   setProvider: (id: string, patch: Partial<ProviderConfig>) => void
@@ -58,6 +80,14 @@ export const useSettings = create<Settings>()(
       syncKey: '',
       syncLastAt: 0,
       syncVersion: 0,
+      syncBackend: 'official',
+      syncDav: { url: '', user: '', pass: '' },
+      syncGist: { token: '' },
+      syncPausedUntil: 0,
+      syncPauseReason: '',
+      licenseToken: '',
+      license: null,
+      licenseCheckedAt: 0,
       reminderTime: '21:30',
       set: (patch) => set(patch),
       setProvider: (id, patch) =>

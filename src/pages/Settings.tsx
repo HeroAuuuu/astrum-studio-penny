@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { useEffect, useRef, useState } from 'react'
-import { Check, ChevronRight, Database, Download, Eye, EyeOff, ExternalLink, FileSpreadsheet, KeyRound, Monitor, Moon, Palette, RefreshCw, Shield, Cpu, Sun, Tags, Trash2, Upload, User, Wallet, Zap, Plus, Archive, Code2, BellRing, CalendarPlus, Copy, Brain, X } from 'lucide-react'
+import { Check, ChevronRight, Database, Download, Eye, EyeOff, ExternalLink, FileSpreadsheet, KeyRound, Monitor, Moon, Palette, RefreshCw, Shield, Cpu, Sun, Tags, Trash2, Upload, User, Wallet, Zap, Plus, Archive, Code2, BellRing, CalendarPlus, Brain, X } from 'lucide-react'
 import { Page, PageHeader } from '../components/Layout'
 import { Badge, Button, Card, CategoryIcon, Field, Input, Segmented, Select, Switch } from '../components/ui'
 import { Sheet, toast, confirmDialog } from '../components/ui/overlay'
@@ -16,11 +16,12 @@ import { ICON_NAMES, PALETTE } from '../lib/icons'
 import { exportBackup, exportCSV, importBackup, parseBillFile, dedupe } from '../lib/io'
 import { addTxs, buildHistory, type TxDraft } from '../lib/tx'
 import { clearAll, loadDemo } from '../lib/demo'
-import { dayjs, fmt } from '../lib/format'
-import { deleteCloudCopy, disableSync, generateSyncKey, normalizeSyncKey, onSyncState, syncNow } from '../lib/sync'
+import { fmt } from '../lib/format'
 import { exportReminderICS, enableNotifications } from '../lib/reminder'
 import { isIOS, isStandalone } from '../lib/install'
 import { InstallGuide } from '../components/InstallGuide'
+import { Row, Section } from '../components/SettingsParts'
+import { MembershipSection, SyncSection } from '../components/SyncSettings'
 
 const ACCENTS: { id: Accent; color: string; name: string }[] = [
   { id: 'ink', color: 'oklch(0.235 0.006 60)', name: '墨' },
@@ -52,41 +53,13 @@ export default function Settings() {
           <GeneralSection />
           <ReminderSection />
           <ManageSection />
+          <MembershipSection />
           <SyncSection />
           <DataSection />
           <About />
         </div>
       </div>
     </Page>
-  )
-}
-
-function Section({ id, icon: Icon, title, children, desc }: { id?: string; icon: typeof User; title: string; desc?: string; children: React.ReactNode }) {
-  return (
-    <Card id={id} className="scroll-mt-24 p-5">
-      <div className="mb-4 flex items-start gap-3">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-fg-2">
-          <Icon className="size-[18px]" />
-        </span>
-        <div>
-          <h2 className="text-[16px] font-semibold tracking-tight">{title}</h2>
-          {desc && <p className="mt-0.5 text-[12.5px] leading-relaxed text-muted">{desc}</p>}
-        </div>
-      </div>
-      {children}
-    </Card>
-  )
-}
-
-function Row({ label, desc, children }: { label: string; desc?: string; children: React.ReactNode }) {
-  return (
-    <div className="flex items-center justify-between gap-3 py-2.5">
-      <div className="min-w-0 flex-1">
-        <div className="text-[14px] font-medium">{label}</div>
-        {desc && <div className="text-[12px] text-muted">{desc}</div>}
-      </div>
-      <div className="flex min-w-0 max-w-[55%] shrink-0 justify-end">{children}</div>
-    </div>
   )
 }
 
@@ -657,159 +630,6 @@ function AccountManager({ open, onClose }: { open: boolean; onClose: () => void 
         </Button>
       </div>
     </Sheet>
-  )
-}
-
-/* ---------------- Sync ---------------- */
-
-function SyncSection() {
-  const s = useSettings()
-  const [busy, setBusy] = useState(false)
-  const [joinOpen, setJoinOpen] = useState(false)
-  const [newKey, setNewKey] = useState<string | null>(null)
-  const [input, setInput] = useState('')
-  const [reveal, setReveal] = useState(false)
-  const [state, setState] = useState<{ state: string; error?: string }>({ state: 'idle' })
-  useEffect(() => {
-    const off = onSyncState(setState)
-    return () => void off()
-  }, [])
-
-  async function run(fn: () => Promise<unknown>, ok?: string) {
-    setBusy(true)
-    try {
-      await fn()
-      if (ok) toast.success(ok)
-    } catch (e) {
-      toast.error((e as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function start(key: string, join = false) {
-    s.set({ syncKey: key })
-    await run(async () => {
-      try {
-        const r = await syncNow({ join })
-        toast.success(r.pulled ? `同步完成，合并了 ${r.pulled} 条记录` : '同步已开启')
-      } catch (e) {
-        s.set({ syncKey: '' })
-        throw e
-      }
-    })
-  }
-
-  return (
-    <Section id="sync" icon={RefreshCw} title="多设备同步" desc="端到端加密：数据在你的设备上加密后才上传，服务器只保存无法解读的密文。AI 对话和 API Key 不同步。">
-      {s.syncKey ? (
-        <div className="space-y-3">
-          <div className="flex items-center gap-3 rounded-xl bg-surface-2 px-3.5 py-3">
-            <span className={clsx('size-2 shrink-0 rounded-full', state.state === 'error' ? 'bg-expense' : state.state === 'syncing' ? 'bg-warn' : 'bg-income')} />
-            <div className="min-w-0 flex-1 text-[13px]">
-              <div className="font-medium">{state.state === 'syncing' ? '正在同步…' : state.state === 'error' ? '同步出错' : '同步已开启'}</div>
-              <div className="truncate text-[12px] text-muted">{state.error ?? (s.syncLastAt ? `上次同步 ${dayjs(s.syncLastAt).fromNow()} · 云端版本 ${s.syncVersion}` : '尚未同步')}</div>
-            </div>
-            <Button size="sm" variant="secondary" loading={busy} onClick={() => run(syncNow, '已同步')}>
-              {!busy && <RefreshCw className="size-4" />} 立即同步
-            </Button>
-          </div>
-          <Field label="同步密钥" hint="在其他设备输入它即可加入同步">
-            <div className="flex gap-2">
-              <Input readOnly value={reveal ? s.syncKey : s.syncKey.replace(/[^-]/g, '•')} className="font-mono text-[13px]" />
-              <Button variant="secondary" size="icon" onClick={() => setReveal((v) => !v)} aria-label="显示密钥">
-                {reveal ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-              </Button>
-              <Button variant="secondary" size="icon" onClick={() => navigator.clipboard.writeText(s.syncKey).then(() => toast.success('已复制同步密钥'))} aria-label="复制密钥">
-                <Copy className="size-4" />
-              </Button>
-            </div>
-          </Field>
-          <p className="text-[12px] leading-relaxed text-muted">请妥善保存同步密钥：它是解密数据的唯一凭证，丢失后无法找回云端数据（本机数据不受影响）。不要把它发给别人。</p>
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="ghost" onClick={async () => (await confirmDialog({ title: '在这台设备停用同步？', detail: '本机数据保留，云端数据也保留，其他设备不受影响。' })) && run(disableSync, '已停用同步')}>
-              在此设备停用
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              className="text-expense"
-              onClick={async () =>
-                (await confirmDialog({ title: '删除云端数据？', detail: '会删除服务器上的加密副本，并在这台设备停用同步。所有设备的本地数据都不受影响。', danger: true, okText: '删除' })) &&
-                run(deleteCloudCopy, '云端数据已删除')
-              }
-            >
-              删除云端数据
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <div className="space-y-2">
-          <div className="grid gap-2 sm:grid-cols-2">
-            <button onClick={() => setNewKey(generateSyncKey())} className="rounded-xl border border-line p-3.5 text-left transition hover:border-line-strong">
-              <div className="text-[14px] font-medium">第一台设备：开启同步</div>
-              <div className="mt-0.5 text-[12px] text-muted">生成一个同步密钥，并上传加密数据</div>
-            </button>
-            <button onClick={() => setJoinOpen(true)} className="rounded-xl border border-line p-3.5 text-left transition hover:border-line-strong">
-              <div className="text-[14px] font-medium">加入已有同步</div>
-              <div className="mt-0.5 text-[12px] text-muted">输入另一台设备上的同步密钥</div>
-            </button>
-          </div>
-          <p className="text-[12px] leading-relaxed text-muted">两台设备的数据会自动合并，之后每次改动都会在几秒内同步。</p>
-        </div>
-      )}
-
-      <Sheet open={!!newKey} onClose={() => setNewKey(null)} title="你的同步密钥">
-        {newKey && (
-          <div className="space-y-4">
-            <div className="rounded-xl bg-surface-2 p-4 text-center font-mono text-[17px] font-semibold tracking-wide break-all">{newKey}</div>
-            <p className="text-[13px] leading-relaxed text-fg-2">把它保存到安全的地方（例如密码管理器）。在其他设备的「设置 › 多设备同步 › 加入已有同步」输入它即可。密钥只保存在你的设备上，丢失后无法找回云端数据。</p>
-            <div className="flex gap-2">
-              <Button className="flex-1" onClick={() => navigator.clipboard.writeText(newKey).then(() => toast.success('已复制'))}>
-                <Copy className="size-4" /> 复制
-              </Button>
-              <Button
-                variant="primary"
-                className="flex-1"
-                loading={busy}
-                onClick={async () => {
-                  await start(newKey)
-                  setNewKey(null)
-                }}
-              >
-                我已保存，开启同步
-              </Button>
-            </div>
-          </div>
-        )}
-      </Sheet>
-
-      <Sheet open={joinOpen} onClose={() => setJoinOpen(false)} title="加入已有同步">
-        <div className="space-y-4">
-          <Field label="同步密钥">
-            <Input autoFocus value={input} onChange={(e) => setInput(e.target.value)} placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" className="font-mono text-[13px]" spellCheck={false} autoComplete="off" />
-          </Field>
-          <p className="text-[12px] leading-relaxed text-muted">本机已有的数据会和云端合并，不会丢失。分类、预算等设置以云端为准。</p>
-          <Button
-            variant="primary"
-            size="lg"
-            className="w-full"
-            loading={busy}
-            onClick={async () => {
-              const k = normalizeSyncKey(input)
-              if (!k) return toast.error('同步密钥格式不正确')
-              await start(k, true)
-              if (useSettings.getState().syncKey) {
-                setJoinOpen(false)
-                setInput('')
-              }
-            }}
-          >
-            加入
-          </Button>
-        </div>
-      </Sheet>
-    </Section>
   )
 }
 

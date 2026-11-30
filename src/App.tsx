@@ -15,6 +15,7 @@ import { runRecurring } from './lib/tx'
 import { checkReminder } from './lib/reminder'
 import { startAutoSync } from './lib/sync'
 import { listenForInstall } from './lib/install'
+import { checkPendingPurchase, refreshLicense } from './lib/license'
 import { applyTheme, useSettings } from './store/settings'
 import { useUI } from './store/ui'
 
@@ -23,6 +24,7 @@ const Chat = lazy(() => import('./pages/Chat'))
 const Plan = lazy(() => import('./pages/Plan'))
 const Settings = lazy(() => import('./pages/Settings'))
 const Year = lazy(() => import('./pages/Year'))
+const Admin = lazy(() => import('./pages/Admin'))
 
 function Shortcuts() {
   const nav = useNavigate()
@@ -79,6 +81,14 @@ export default function App() {
 
   useEffect(() => {
     listenForInstall()
+    refreshLicense().catch(() => {})
+    const claim = () =>
+      checkPendingPurchase()
+        .then((r) => r && toast.success('付款成功，会员已激活'))
+        .catch(() => {})
+    claim()
+    const onVisible = () => document.visibilityState === 'visible' && claim()
+    document.addEventListener('visibilitychange', onVisible)
     let stopSync: (() => void) | undefined
     ensureSeed()
       .then(() => (stopSync = startAutoSync()))
@@ -96,6 +106,7 @@ export default function App() {
     return () => {
       clearInterval(timer)
       stopSync?.()
+      document.removeEventListener('visibilitychange', onVisible)
     }
   }, [])
 
@@ -112,6 +123,7 @@ export default function App() {
               <Route path="ai" element={<Chat />} />
               <Route path="plan" element={<Plan />} />
               <Route path="year" element={<Year />} />
+              <Route path="admin" element={<Admin />} />
               <Route path="settings" element={<Settings />} />
               <Route path="*" element={<Dashboard />} />
             </Route>
