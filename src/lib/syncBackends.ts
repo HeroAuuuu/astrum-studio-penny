@@ -20,6 +20,9 @@ export class PauseError extends Error {
   }
 }
 
+/** Official sync refused to write: no active membership. */
+export class MembershipError extends Error {}
+
 export interface Backend {
   get(): Promise<Remote>
   put(data: Uint8Array, base: string): Promise<string>
@@ -29,7 +32,7 @@ export interface Backend {
 export type BackendId = 'official' | 'jianguoyun' | 'webdav' | 'gist'
 
 export const BACKENDS: { id: BackendId; name: string; desc: string }[] = [
-  { id: 'official', name: '官方云同步', desc: '开箱即用；免费版有每日次数与容量限制' },
+  { id: 'official', name: '官方云同步', desc: '会员专享，开箱即用、免配置' },
   { id: 'jianguoyun', name: '坚果云', desc: '用你自己的坚果云空间（WebDAV）' },
   { id: 'gist', name: 'GitHub Gist', desc: '存到你 GitHub 账号的私密 Gist' },
   { id: 'webdav', name: '其他 WebDAV', desc: 'Nextcloud 等，需服务器允许跨域' },
@@ -44,6 +47,22 @@ const tomorrowUTC = () => {
 
 /* ---------------- official (Cloudflare KV via /api/sync) ---------------- */
 
+function recordUsage(h: Headers, bytes?: number) {
+  const n = (k: string) => Number(h.get(k) ?? NaN)
+  if (Number.isNaN(n('x-sync-max-bytes'))) return
+  const del = h.get('x-sync-delete-at')
+  useSettings.getState().set({
+    syncUsage: {
+      bytes: bytes ?? n('x-sync-bytes'),
+      maxBytes: n('x-sync-max-bytes'),
+      writes: n('x-sync-writes') || 0,
+      maxWrites: n('x-sync-max-writes'),
+      deleteAt: del === null || del === '' ? null : Number(del),
+      at: Date.now(),
+    },
+  })
+}
+
 export function officialBackend(id: string): Backend {
   const url = '/api/sync/' + id
   const auth = (): Record<string, string> => {
@@ -52,7 +71,8 @@ export function officialBackend(id: string): Backend {
   }
   return {
     async get() {
-      const res = await fetch(url, { cache: 'no-store' })
+      const res = await fetch(url, { cache: 'no-store', headers: auth() })
+      if (res.ok || res.status === 404) recordUsage(res.headers, res.status === 404 ? 0 : undefined)
       if (res.status === 404) return { data: null, version: '' }
       if (res.status === 429) throw new PauseError('请求过于频繁，稍后自动重试', Date.now() + 60_000)
       if (!res.ok) throw new Error(`同步服务暂时不可用（${res.status}）`)
@@ -62,6 +82,8 @@ export function officialBackend(id: string): Backend {
       const res = await fetch(url, { method: 'PUT', headers: { 'x-sync-base': base || '0', ...auth() }, body: data as BodyInit })
       if (res.status === 409) throw new ConflictError('conflict')
       const j = await res.json().catch(() => ({}))
+      if (res.status === 402) throw new MembershipError(j.message || '官方云同步是会员功能')
+      if (res.ok && j.usage) useSettings.getState().set({ syncUsage: { ...j.usage, at: Date.now() } })
       if (res.status === 429) {
         const until = j.error === 'daily-quota' ? tomorrowUTC() : Date.now() + (Number(j.retryAfter) || 10) * 1000
         throw new PauseError(j.message || '同步太频繁，稍后自动重试', until)

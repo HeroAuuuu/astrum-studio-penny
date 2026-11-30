@@ -46,7 +46,7 @@ export const licKey = (hash) => `lic:${hash}`
 
 /** Small metadata copy so the admin list needs no per-key reads. */
 function meta(rec) {
-  return { plan: rec.plan, exp: rec.expiresAt || 0, days: rec.days || 0, banned: !!rec.banned, devs: rec.devices.length, max: rec.maxDevices, note: (rec.note || '').slice(0, 60), at: rec.createdAt, act: rec.activatedAt || 0, src: rec.source || '' }
+  return { plan: rec.plan, exp: rec.expiresAt || 0, days: rec.days || 0, banned: !!rec.banned, devs: rec.devices.length, max: rec.maxDevices, note: (rec.note || '').slice(0, 60), at: rec.createdAt, act: rec.activatedAt || 0, src: rec.source || '', ...(rec.merged ? { mrg: rec.merged } : {}) }
 }
 
 export async function saveLicense(env, hash, rec) {
@@ -83,11 +83,12 @@ export async function issueLicense(env, { days = 0, maxDevices, note = '', sourc
 export function status(rec, now = Date.now()) {
   if (!rec) return 'invalid'
   if (rec.banned) return 'banned'
+  if (rec.merged) return 'merged'
   if (rec.expiresAt && rec.expiresAt < now) return 'expired'
   return 'active'
 }
 
-export const STATUS_TEXT = { invalid: '卡密无效', banned: '该卡密已被停用', expired: '会员已到期' }
+export const STATUS_TEXT = { invalid: '卡密无效', banned: '该卡密已被停用', expired: '会员已到期', merged: '这张卡密已用于续费' }
 
 export function summary(rec) {
   return { plan: rec.plan, expiresAt: rec.expiresAt || 0, days: rec.days || 0, activatedAt: rec.activatedAt || 0, maxDevices: rec.maxDevices, devices: rec.devices.map((d) => ({ id: d.id, name: d.name, at: d.at, seen: d.seen })) }

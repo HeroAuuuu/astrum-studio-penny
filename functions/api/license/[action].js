@@ -21,6 +21,8 @@ const body = async (request) => {
   }
 }
 
+const DAY = 86_400_000
+
 export async function onRequest({ request, env, params }) {
   if (!env.SYNC) return error(503, 'not-configured', '服务未配置')
   if (!env.TOKEN_SECRET || !env.LICENSE_PEPPER) return error(503, 'not-configured', '会员服务尚未配置')
@@ -32,7 +34,7 @@ export async function onRequest({ request, env, params }) {
     return json({
       purchase: afdianConfigured(env),
       plans: afdianConfigured(env) ? await purchaseOptions(env) : [],
-      limits: { free: L.free, pro: L.pro, maxDevices: L.defaultMaxDevices },
+      limits: { free: L.free, pro: L.pro, maxDevices: L.defaultMaxDevices, freeSync: L.freeSync, graceDays: L.graceDays },
     })
   }
 
@@ -47,11 +49,35 @@ export async function onRequest({ request, env, params }) {
     const b = await body(request)
     const code = normalizeCode(b.code)
     if (!code || !b.deviceId) return error(400, 'invalid-code', '卡密格式不正确')
-    const hash = await codeHash(env, code)
-    const rec = await loadLicense(env, hash)
+    let hash = await codeHash(env, code)
+    let rec = await loadLicense(env, hash)
+    // a code used to renew another licence opens that licence instead
+    if (rec?.merged && rec.mergedHash) {
+      hash = rec.mergedHash
+      rec = await loadLicense(env, hash)
+    }
     const st = status(rec)
     if (st !== 'active') return error(403, st, STATUS_TEXT[st])
     const dev = await deviceHash(b.deviceId)
+
+    // renewal: a fresh code entered while this device holds an active timed licence extends it
+    if (!rec.activatedAt && b.renew) {
+      const t = await verifyToken(env, b.renew)
+      const old = t?.k && t.k !== hash ? await loadLicense(env, t.k) : null
+      if (old && status(old) === 'active' && old.expiresAt && old.devices.some((d) => d.id === dev && d.id === t.dev)) {
+        const now = Date.now()
+        old.expiresAt = rec.days ? old.expiresAt + rec.days * DAY : 0
+        if (!rec.days) old.days = 0
+        old.renewals = [...(old.renewals || []), { id: rec.id, days: rec.days, at: now }].slice(-50)
+        rec.merged = old.id
+        rec.mergedHash = t.k
+        rec.activatedAt = now
+        await saveLicense(env, t.k, old)
+        await saveLicense(env, hash, rec)
+        return json({ token: await tokenFor(env, t.k, old, dev), license: summary(old), device: dev, renewed: rec.days || 'lifetime' })
+      }
+    }
+
     if (!bindDevice(rec, dev, b.deviceName)) {
       return error(403, 'device-limit', `这张卡密最多绑定 ${rec.maxDevices} 台设备，请在已绑定的设备上解绑，或使用「重置设备」`)
     }

@@ -15,6 +15,7 @@ interface Item {
   exp: number
   days: number
   banned: boolean
+  mrg?: string
   devs: number
   max: number
   note: string
@@ -55,13 +56,13 @@ async function api(key: string, path: string, body?: unknown) {
   return j
 }
 
-const statusOf = (x: Item) => (x.banned ? 'banned' : x.exp && x.exp < Date.now() ? 'expired' : x.act ? 'active' : 'unused')
-const STATUS = { banned: ['已封禁', 'expense'], expired: ['已过期', 'warn'], active: ['使用中', 'income'], unused: ['未激活', 'neutral'] } as const
+const statusOf = (x: Item) => (x.banned ? 'banned' : x.mrg ? 'merged' : x.exp && x.exp < Date.now() ? 'expired' : x.act ? 'active' : 'unused')
+const STATUS = { banned: ['已封禁', 'expense'], expired: ['已过期', 'warn'], active: ['使用中', 'income'], unused: ['未激活', 'neutral'], merged: ['已用于续费', 'neutral'] } as const
 
 export default function Admin() {
   const [key, setKey] = useAdminKey()
   const [input, setInput] = useState('')
-  const [stats, setStats] = useState<{ licences: number; activeLicences: number; syncSpaces: number } | null>(null)
+  const [stats, setStats] = useState<{ licences: number; activeLicences: number; syncSpaces: number; spaces?: { member: number; grace: number; legacy: number }; graceDays?: number } | null>(null)
   const [items, setItems] = useState<Item[]>([])
   const [cursor, setCursor] = useState<string | null>(null)
   const [q, setQ] = useState('')
@@ -158,6 +159,30 @@ export default function Admin() {
           </Card>
         ))}
       </div>
+      {stats?.spaces && (
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-[12.5px] text-muted">
+          <span>会员空间 <b className="num text-fg">{stats.spaces.member}</b></span>
+          <span>到期只读（{stats.graceDays} 天后自动删除） <b className="num text-fg">{stats.spaces.grace}</b></span>
+          <span>免费期遗留 <b className="num text-fg">{stats.spaces.legacy}</b></span>
+          {stats.spaces.legacy > 0 && (
+            <button
+              className="text-accent hover:underline"
+              onClick={async () => {
+                if (!(await confirmDialog({ title: '清理免费期遗留空间？', detail: `删除从未由会员写入、且超过 ${stats.graceDays} 天没有更新的同步空间。用户本机数据不受影响。`, danger: true, okText: '清理' }))) return
+                try {
+                  const r = await api(key, 'cleanup', {})
+                  toast.success(`已清理 ${r.removed} 个`)
+                  load()
+                } catch (e) {
+                  toast.error((e as Error).message)
+                }
+              }}
+            >
+              清理
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-12 [&>*]:min-w-0">
         <Card className="p-5 lg:col-span-5">

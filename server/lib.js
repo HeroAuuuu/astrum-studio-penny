@@ -22,6 +22,10 @@ export function limits(env) {
     requestsPerIpPerMinute: num(env.REQUESTS_PER_IP_MINUTE, 120),
     defaultMaxDevices: num(env.DEFAULT_MAX_DEVICES, 3),
     resetsPerMonth: num(env.DEVICE_RESETS_PER_MONTH, 3),
+    /** official sync for non-members: off unless FREE_SYNC=1 */
+    freeSync: env.FREE_SYNC === '1',
+    /** days the cloud copy is kept (read-only) after a membership ends */
+    graceDays: num(env.CLOUD_GRACE_DAYS, 30),
   }
 }
 
@@ -101,7 +105,7 @@ export async function callerPlan(env, request) {
   const token = auth.startsWith('Bearer ') ? auth.slice(7) : ''
   const p = token ? await verifyToken(env, token) : null
   const now = Date.now()
-  if (p && p.plan === 'pro' && p.tex > now && (!p.exp || p.exp > now)) return { plan: 'pro', lid: p.lid }
+  if (p && p.plan === 'pro' && p.tex > now && (!p.exp || p.exp > now)) return { plan: 'pro', lid: p.lid, exp: p.exp || 0 }
   return { plan: 'free' }
 }
 

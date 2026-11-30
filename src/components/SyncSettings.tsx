@@ -1,19 +1,25 @@
 import clsx from 'clsx'
 import { useEffect, useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
 import { Copy, Crown, ExternalLink, Eye, EyeOff, RefreshCw, Smartphone, X } from 'lucide-react'
 import { Button, Field, Input } from './ui'
 import { Sheet, confirmDialog, toast } from './ui/overlay'
 import { Section } from './SettingsParts'
-import { useSettings } from '../store/settings'
+import { useSettings, type LicenseInfo, type SyncUsage } from '../store/settings'
+import { db } from '../lib/db'
 import { dayjs } from '../lib/format'
-import { deleteCloudCopy, disableSync, generateSyncKey, normalizeSyncKey, onSyncState, syncNow } from '../lib/sync'
+import { deleteCloudCopy, disableSync, generateSyncKey, normalizeSyncKey, onSyncState, syncNow, type SyncResult } from '../lib/sync'
 import { BACKENDS, JIANGUOYUN_URL, type BackendId } from '../lib/syncBackends'
 import {
   activate, checkPendingPurchase, getConfig, isPro, pendingPurchase, redeemOrder, refreshLicense, removeDevice,
   resetDevices, signOutLicense, startPurchase, type LicenseConfig,
 } from '../lib/license'
 
-const kb = (n: number) => (n >= 1024 * 1024 ? `${Math.round(n / 1024 / 1024)}MB` : `${Math.round(n / 1024)}KB`)
+const size = (n: number) =>
+  n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(n < 10 * 1024 ? 1 : 0)} KB` : `${(n / 1024 / 1024).toFixed(1).replace(/\.0$/, '')} MB`
+const records = (n: number) => (n >= 100_000 ? '10 万笔以上' : n >= 10_000 ? `${(n / 10_000).toFixed(1).replace(/\.0$/, '')} 万笔` : `${n} 笔`)
+const goPro = () => document.getElementById('pro')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+const syncedText = (r: SyncResult) => (r.readOnly ? (r.pulled ? `已下载云端数据，合并了 ${r.pulled} 条（会员未开通，未上传）` : '已是最新（会员未开通，暂停上传）') : r.pulled ? `同步完成，合并了 ${r.pulled} 条记录` : '已同步')
 
 function useLicenseConfig() {
   const [cfg, setCfg] = useState<LicenseConfig | null>(null)
@@ -63,7 +69,7 @@ export function SyncSection() {
     await run(async () => {
       try {
         const r = await syncNow({ join })
-        toast.success(r.pulled ? `同步完成，合并了 ${r.pulled} 条记录` : '同步已开启')
+        toast.success(r.readOnly || r.pulled ? syncedText(r) : '同步已开启')
       } catch (e) {
         useSettings.getState().set({ syncKey: '' })
         throw e
@@ -71,9 +77,14 @@ export function SyncSection() {
     })
   }
 
+  const locked = backend === 'official' && !pro && !cfg?.limits.freeSync
   const paused = s.syncPausedUntil > Date.now()
-  const statusText = state.state === 'syncing' ? '正在同步…' : paused || state.state === 'error' ? '同步暂停' : '同步已开启'
-  const detail = paused ? s.syncPauseReason : state.error ?? (s.syncLastAt ? `上次同步 ${dayjs(s.syncLastAt).fromNow()}` : '尚未同步')
+  const statusText = state.state === 'syncing' ? '正在同步…' : locked ? '仅可下载' : paused || state.state === 'error' ? '同步暂停' : '同步已开启'
+  const detail = locked
+    ? `会员未开通或已到期，已暂停上传${s.syncLastAt ? ` · 上次检查 ${dayjs(s.syncLastAt).fromNow()}` : ''}`
+    : paused
+      ? s.syncPauseReason
+      : state.error ?? (s.syncLastAt ? `上次同步 ${dayjs(s.syncLastAt).fromNow()}` : '尚未同步')
   const backendName = BACKENDS.find((b) => b.id === backend)?.name
 
   return (
@@ -81,23 +92,31 @@ export function SyncSection() {
       {s.syncKey ? (
         <div className="space-y-3">
           <div className="flex items-center gap-3 rounded-xl bg-surface-2 px-3.5 py-3">
-            <span className={clsx('size-2 shrink-0 rounded-full', paused || state.state === 'error' ? 'bg-warn' : state.state === 'syncing' ? 'bg-muted' : 'bg-income')} />
+            <span className={clsx('size-2 shrink-0 rounded-full', locked || paused || state.state === 'error' ? 'bg-warn' : state.state === 'syncing' ? 'bg-muted' : 'bg-income')} />
             <div className="min-w-0 flex-1 text-[13px]">
               <div className="font-medium">
                 {statusText} <span className="font-normal text-muted">· {backendName}</span>
               </div>
               <div className="text-[12px] leading-snug text-muted">{detail}</div>
             </div>
-            <Button size="sm" variant="secondary" loading={busy} onClick={() => run(() => syncNow(), '已同步')}>
+            <Button size="sm" variant="secondary" loading={busy} onClick={() => run(async () => toast.success(syncedText(await syncNow())))}>
               {!busy && <RefreshCw className="size-4" />} 同步
             </Button>
           </div>
-          {backend === 'official' && cfg && (
-            <p className="text-[12px] leading-relaxed text-muted">
-              {pro ? '会员' : '免费版'}：每天最多上传 {cfg.limits[pro ? 'pro' : 'free'].dailyWrites} 次，账本上限 {kb(cfg.limits[pro ? 'pro' : 'free'].maxBytes)}。改动会自动合并后再上传，一般用不完。
-              {!pro && ' 不想受限也可以改用自己的坚果云或 GitHub。'}
-            </p>
-          )}
+          {backend === 'official' &&
+            (locked ? (
+              <ReadOnlyPanel
+                usage={s.syncUsage}
+                graceDays={cfg?.limits.graceDays ?? 30}
+                onSwitch={async () => {
+                  if (!(await confirmDialog({ title: '改用坚果云或 GitHub？', detail: '会在这台设备停用官方同步（本机数据完整保留），然后选择新的存储方式重新开启同步，本机数据会全部上传过去。' }))) return
+                  await disableSync()
+                  useSettings.getState().set({ syncBackend: 'jianguoyun' })
+                }}
+              />
+            ) : pro ? (
+              <CloudUsage usage={s.syncUsage} lic={s.license} graceDays={cfg?.limits.graceDays ?? 30} />
+            ) : null)}
           <Field label="同步密钥" hint="在其他设备输入它即可加入同步">
             <div className="flex gap-2">
               <Input readOnly value={reveal ? s.syncKey : s.syncKey.replace(/[^-]/g, '•')} className="font-mono text-[13px]" />
@@ -144,11 +163,25 @@ export function SyncSection() {
             ))}
           </div>
 
-          {backend === 'official' && cfg && (
-            <p className="text-[12px] leading-relaxed text-muted">
-              免费版每天 {cfg.limits.free.dailyWrites} 次上传、账本上限 {kb(cfg.limits.free.maxBytes)}；会员 {cfg.limits.pro.dailyWrites} 次、{kb(cfg.limits.pro.maxBytes)}。
-            </p>
-          )}
+          {backend === 'official' &&
+            (locked ? (
+              <div className="rounded-xl border border-line px-3.5 py-3 text-[12.5px] leading-relaxed text-fg-2">
+                <div className="font-medium text-fg">官方云同步是会员功能</div>
+                <p className="mt-1">
+                  {cfg ? `${size(cfg.limits.pro.maxBytes)} 端到端加密云端空间，每天 ${cfg.limits.pro.dailyWrites} 次同步，` : ''}免配置，多台设备自动保持一致。
+                </p>
+                <p className="mt-1 text-muted">不开会员也能同步：选坚果云或 GitHub，用你自己的存储空间，完全免费。会员到期后，也可以用「加入已有同步」把云端数据下载到这台设备。</p>
+                <Button size="sm" variant="primary" className="mt-2.5" onClick={goPro}>
+                  <Crown className="size-4" /> 开通会员
+                </Button>
+              </div>
+            ) : (
+              cfg && (
+                <p className="text-[12px] leading-relaxed text-muted">
+                  会员云端空间 {size(cfg.limits.pro.maxBytes)}，每天 {cfg.limits.pro.dailyWrites} 次同步。
+                </p>
+              )
+            ))}
           {(backend === 'jianguoyun' || backend === 'webdav') && (
             <div className="space-y-3 rounded-xl bg-surface-2/60 p-3.5">
               {backend === 'jianguoyun' ? (
@@ -184,11 +217,11 @@ export function SyncSection() {
           )}
 
           <div className="grid gap-2 sm:grid-cols-2">
-            <Button variant="primary" disabled={!ready} onClick={() => setNewKey(generateSyncKey())}>
+            <Button variant="primary" disabled={!ready || locked} onClick={() => setNewKey(generateSyncKey())}>
               第一台设备：开启同步
             </Button>
             <Button disabled={!ready} onClick={() => setJoinOpen(true)}>
-              加入已有同步
+              {locked ? '下载已有云端数据' : '加入已有同步'}
             </Button>
           </div>
           <p className="text-[12px] leading-relaxed text-muted">两台设备的数据会自动合并，之后改动会在半分钟内同步。账号信息只保存在本机。</p>
@@ -249,6 +282,65 @@ export function SyncSection() {
   )
 }
 
+function CloudUsage({ usage, lic, graceDays }: { usage: SyncUsage | null; lic: LicenseInfo | null; graceDays: number }) {
+  const txs = useLiveQuery(() => db.transactions.count(), [], 0)
+  if (!usage) return <p className="text-[12px] text-muted">同步一次后显示云端空间用量。</p>
+  const pct = Math.min(100, (usage.bytes / usage.maxBytes) * 100)
+  const left = Math.max(0, usage.maxBytes - usage.bytes)
+  // rough capacity estimate from the current ledger (encrypted + compressed size per transaction)
+  const more = txs > 20 && usage.bytes > 0 ? Math.floor(left / (usage.bytes / txs)) : 0
+  const daysLeft = lic?.expiresAt ? Math.ceil((lic.expiresAt - Date.now()) / 86_400_000) : null
+  return (
+    <div className="rounded-xl border border-line px-3.5 py-3">
+      <div className="flex items-baseline justify-between gap-2 text-[13px]">
+        <span className="font-medium">云端空间</span>
+        <span className="num text-muted">
+          {size(usage.bytes)} / {size(usage.maxBytes)}
+        </span>
+      </div>
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-2">
+        <div className={clsx('h-full rounded-full transition-[width]', pct > 90 ? 'bg-expense' : pct > 70 ? 'bg-warn' : 'bg-fg')} style={{ width: `${usage.bytes ? Math.max(pct, 1.5) : 0}%` }} />
+      </div>
+      <div className="mt-2 flex flex-wrap justify-between gap-x-3 gap-y-0.5 text-[12px] text-muted">
+        <span>
+          剩余 {size(left)}
+          {more ? `，按现在的记账量约还能存 ${records(more)}` : ''}
+        </span>
+        <span className="num">
+          今日同步 {usage.writes} / {usage.maxWrites} 次
+        </span>
+      </div>
+      {daysLeft !== null && (
+        <p className={clsx('mt-2 text-[12px] leading-relaxed', daysLeft <= 7 ? 'text-fg-2' : 'text-muted')}>
+          {daysLeft <= 7 ? `会员还剩 ${Math.max(0, daysLeft)} 天到期。` : ''}到期后云端副本会保留 {graceDays} 天（可下载、不能上传），之后自动删除；本机数据不受影响。提前续费会在到期日基础上顺延。
+        </p>
+      )}
+    </div>
+  )
+}
+
+function ReadOnlyPanel({ usage, graceDays, onSwitch }: { usage: SyncUsage | null; graceDays: number; onSwitch: () => void }) {
+  const del = usage?.deleteAt
+  const keep =
+    del === 0 ? '' : del ? (del > Date.now() ? `云端加密副本保留到 ${dayjs(del).format('YYYY年M月D日')}，之后自动删除。` : '云端副本已过保留期，被自动删除了。') : `云端副本会在会员到期 ${graceDays} 天后自动删除。`
+  return (
+    <div className="rounded-xl border border-line px-3.5 py-3 text-[12.5px] leading-relaxed text-fg-2">
+      <div className="font-medium text-fg">会员未开通或已到期，官方云同步已暂停上传</div>
+      <p className="mt-1">
+        {keep}在此之前，任何设备都能用同步密钥把它下载下来。本机数据始终完整保留；续费后自动恢复同步，这段时间的改动也会一并上传。
+      </p>
+      <div className="mt-2.5 flex flex-wrap gap-2">
+        <Button size="sm" variant="primary" onClick={goPro}>
+          <Crown className="size-4" /> 续费会员
+        </Button>
+        <Button size="sm" variant="secondary" onClick={onSwitch}>
+          改用坚果云 / GitHub（免费）
+        </Button>
+      </div>
+    </div>
+  )
+}
+
 /* ====================================================================== */
 /*                              Membership                                */
 /* ====================================================================== */
@@ -276,7 +368,7 @@ export function MembershipSection() {
       const r = await checkPendingPurchase().catch(() => null)
       if (r) {
         setWaiting(false)
-        toast.success('付款成功，会员已激活')
+        done(r.license)
       }
     }, 5000)
     return () => clearInterval(t)
@@ -295,15 +387,90 @@ export function MembershipSection() {
   }
 
   const me = lic?.device
+  const done = (l: { renewed?: boolean; expiresAt: number }) => toast.success(l.renewed ? `已续费，有效期顺延至 ${dayjs(l.expiresAt).format('YYYY年M月D日')}` : '会员已激活')
+  const buyArea = (
+    <>
+          {cfg?.purchase && cfg.plans.length > 0 ? (
+            <>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {cfg.plans.map((p) => (
+                  <button
+                    key={p.id}
+                    onClick={() => {
+                      if (startPurchase(p)) setWaiting(true)
+                      else setManual(true)
+                    }}
+                    className="rounded-xl border border-line p-3.5 text-left transition hover:border-fg"
+                  >
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-[14px] font-semibold">{p.name}</span>
+                      <span className="num text-[14px] font-semibold">{p.price}</span>
+                    </div>
+                    <div className="mt-0.5 text-[12px] text-muted">{p.desc || (p.days ? `${p.days} 天` : '永久有效')} · 在爱发电付款</div>
+                  </button>
+                ))}
+              </div>
+              {manual && !waiting && (
+                <div className="rounded-xl border border-line px-3.5 py-3 text-[12.5px] leading-relaxed text-fg-2">
+                  在爱发电选择方案并付款后，到「我的订单」复制订单号，填到下面的「用爱发电订单号兑换」即可开通。
+                </div>
+              )}
+              {waiting && (
+                <div className="rounded-xl border border-line px-3.5 py-3 text-[12.5px] leading-relaxed text-fg-2">
+                  付款完成后回到这里，会员会自动激活。
+                  <div className="mt-2 flex gap-2">
+                    <Button size="sm" variant="secondary" loading={busy === 'claim'} onClick={() => run('claim', async () => { const r = await checkPendingPurchase(); if (r) { setWaiting(false); done(r.license) } else toast.info('还没有收到付款结果，稍等几秒再试') })}>
+                      我已付款
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setWaiting(false)}>
+                      取消
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </>
+          ) : (
+            <p className="rounded-xl bg-surface-2 px-3.5 py-2.5 text-[12.5px] text-fg-2">{cfg ? '暂未开放在线购买，可以联系作者获取卡密。' : '会员服务暂时无法连接。'}</p>
+          )}
+
+          <Field label={pro ? '用新卡密续费' : '已有卡密'}>
+            <div className="flex gap-2">
+              <Input value={code} onChange={(e) => setCode(e.target.value)} placeholder="PNY-XXXXX-XXXXX-XXXXX-XXXXX" className="font-mono text-[13px]" spellCheck={false} autoComplete="off" />
+              <Button variant="primary" loading={busy === 'code'} onClick={() => run('code', async () => { done(await activate(code)); setCode('') })} disabled={!code.trim()}>
+                {pro ? '续费' : '激活'}
+              </Button>
+            </div>
+          </Field>
+          {cfg?.purchase && (
+            <Field label="用爱发电订单号兑换" hint="在爱发电「我的订单」里复制">
+              <div className="flex gap-2">
+                <Input inputMode="numeric" value={orderNo} onChange={(e) => setOrderNo(e.target.value.trim())} placeholder="订单号" className="font-mono text-[13px]" />
+                <Button loading={busy === 'order'} disabled={!orderNo} onClick={() => run('order', async () => { const r = await redeemOrder(orderNo); setOrderNo(''); toast.success(`${r.license.renewed ? `已续费至 ${dayjs(r.license.expiresAt).format('YYYY年M月D日')}` : '已激活'}，卡密 ${r.code} 请妥善保存`) })}>
+                  兑换
+                </Button>
+              </div>
+            </Field>
+          )}
+    </>
+  )
+  const daysLeft = lic?.expiresAt ? Math.max(0, Math.ceil((lic.expiresAt - Date.now()) / 86_400_000)) : null
   return (
-    <Section id="pro" icon={Crown} title="Penny 会员" desc="会员可以提高官方云同步的次数和容量，也是对作者的支持。记账、AI、自带存储同步等功能对所有人免费。">
+    <Section id="pro" icon={Crown} title="Penny 会员" desc="会员解锁官方云同步：端到端加密的云端空间，多台设备自动保持一致，也是对作者的支持。记账、AI、坚果云 / GitHub 同步对所有人免费。">
       {pro && lic ? (
         <div className="space-y-3">
           <div className="rounded-xl bg-hero px-4 py-3.5 text-hero-fg">
             <div className="text-[12px] text-white/60">当前方案</div>
             <div className="mt-0.5 text-[17px] font-semibold">Penny 会员</div>
-            <div className="mt-1 text-[12.5px] text-white/70">{lic.expiresAt ? `有效期至 ${dayjs(lic.expiresAt).format('YYYY年M月D日')}（还剩 ${Math.max(0, Math.ceil((lic.expiresAt - Date.now()) / 86_400_000))} 天）` : '永久有效'}</div>
+            <div className="mt-1 text-[12.5px] text-white/70">{lic.expiresAt ? `有效期至 ${dayjs(lic.expiresAt).format('YYYY年M月D日')}（还剩 ${daysLeft} 天）` : '永久有效'}</div>
           </div>
+          {daysLeft !== null && (
+            <details className="group rounded-xl border border-line px-3.5 py-2.5" open={daysLeft <= 7}>
+              <summary className="cursor-pointer list-none text-[13px] font-medium">
+                续费 <span className="font-normal text-muted">· 在当前到期日基础上顺延，不浪费剩余天数</span>
+              </summary>
+              <div className="mt-3 space-y-3">{buyArea}</div>
+            </details>
+          )}
           <div>
             <div className="mb-1.5 flex items-center justify-between text-[13px]">
               <span className="font-medium">已绑定设备</span>
@@ -345,67 +512,7 @@ export function MembershipSection() {
       ) : (
         <div className="space-y-3">
           {lic?.problem && <div className="rounded-xl bg-expense-soft px-3.5 py-2.5 text-[12.5px] text-expense">{lic.problem}</div>}
-          {cfg?.purchase && cfg.plans.length > 0 ? (
-            <>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {cfg.plans.map((p) => (
-                  <button
-                    key={p.id}
-                    onClick={() => {
-                      if (startPurchase(p)) setWaiting(true)
-                      else setManual(true)
-                    }}
-                    className="rounded-xl border border-line p-3.5 text-left transition hover:border-fg"
-                  >
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-[14px] font-semibold">{p.name}</span>
-                      <span className="num text-[14px] font-semibold">{p.price}</span>
-                    </div>
-                    <div className="mt-0.5 text-[12px] text-muted">{p.desc || (p.days ? `${p.days} 天` : '永久有效')} · 在爱发电付款</div>
-                  </button>
-                ))}
-              </div>
-              {manual && !waiting && (
-                <div className="rounded-xl border border-line px-3.5 py-3 text-[12.5px] leading-relaxed text-fg-2">
-                  在爱发电选择方案并付款后，到「我的订单」复制订单号，填到下面的「用爱发电订单号兑换」即可开通。
-                </div>
-              )}
-              {waiting && (
-                <div className="rounded-xl border border-line px-3.5 py-3 text-[12.5px] leading-relaxed text-fg-2">
-                  付款完成后回到这里，会员会自动激活。
-                  <div className="mt-2 flex gap-2">
-                    <Button size="sm" variant="secondary" loading={busy === 'claim'} onClick={() => run('claim', async () => { const r = await checkPendingPurchase(); if (r) { setWaiting(false); toast.success('会员已激活') } else toast.info('还没有收到付款结果，稍等几秒再试') })}>
-                      我已付款
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => setWaiting(false)}>
-                      取消
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </>
-          ) : (
-            <p className="rounded-xl bg-surface-2 px-3.5 py-2.5 text-[12.5px] text-fg-2">{cfg ? '暂未开放在线购买，可以联系作者获取卡密。' : '会员服务暂时无法连接。'}</p>
-          )}
-
-          <Field label="已有卡密">
-            <div className="flex gap-2">
-              <Input value={code} onChange={(e) => setCode(e.target.value)} placeholder="PNY-XXXXX-XXXXX-XXXXX-XXXXX" className="font-mono text-[13px]" spellCheck={false} autoComplete="off" />
-              <Button variant="primary" loading={busy === 'code'} onClick={() => run('code', async () => { await activate(code); setCode('') }, '会员已激活')} disabled={!code.trim()}>
-                激活
-              </Button>
-            </div>
-          </Field>
-          {cfg?.purchase && (
-            <Field label="用爱发电订单号兑换" hint="在爱发电「我的订单」里复制">
-              <div className="flex gap-2">
-                <Input inputMode="numeric" value={orderNo} onChange={(e) => setOrderNo(e.target.value.trim())} placeholder="订单号" className="font-mono text-[13px]" />
-                <Button loading={busy === 'order'} disabled={!orderNo} onClick={() => run('order', async () => { const r = await redeemOrder(orderNo); setOrderNo(''); toast.success(`已激活，卡密 ${r.code} 请妥善保存`) })}>
-                  兑换
-                </Button>
-              </div>
-            </Field>
-          )}
+          {buyArea}
           <button onClick={() => setResetOpen(true)} className="text-[12px] text-muted hover:text-fg">
             设备数已满？重置设备绑定
           </button>

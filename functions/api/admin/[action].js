@@ -5,12 +5,21 @@
 //   POST /api/admin/update  { id, ban?, unban?, extendDays?, maxDevices?, resetDevices?, note? }
 //   POST /api/admin/delete  { id }
 //   POST /api/admin/lookup  { code }            find a licence by its code
+//   POST /api/admin/cleanup                     delete sync spaces left from the free tier (idle > grace days)
+//   GET  /api/admin/afdian / POST /api/admin/fulfill { orderNo }   爱发电 status / manual issue
 
-import { clientIp, error, json, rateLimit, safeEqual } from '../../../server/lib.js'
+import { clientIp, error, json, limits, rateLimit, safeEqual } from '../../../server/lib.js'
 import { plans, rawPlans } from '../../../server/lib.js'
 import { afdianApi, afdianConfigured, afdianQueryOrder, fulfillOrder, codeHash, issueLicense, itemId, licKey, loadLicense, normalizeCode, orderView, purchaseOptions, resolveOrder, saveLicense, summary, status } from '../../../server/license.js'
 
 const DAY = 86_400_000
+
+/** member: kept (active or lifetime) · grace: membership ended, read-only until auto-delete · legacy: never written by a member */
+function spaceState(m, grace, now) {
+  if (!m || m.del === undefined) return 'legacy'
+  if (m.del === 0 || m.del - grace > now) return 'member'
+  return 'grace'
+}
 
 async function findById(env, id) {
   if (!/^[a-f0-9]{16}$/.test(id)) return null
@@ -44,12 +53,35 @@ export async function onRequest({ request, env, params }) {
       active += r.keys.filter((k) => k.metadata && !k.metadata.banned && (!k.metadata.exp || k.metadata.exp > Date.now()) && k.metadata.act).length
       cursor = r.list_complete ? undefined : r.cursor
     } while (cursor)
+    const grace = limits(env).graceDays * DAY
+    const now = Date.now()
+    const byState = { member: 0, grace: 0, legacy: 0 }
     do {
       const r = await env.SYNC.list({ prefix: 'v1:', cursor })
       spaces += r.keys.length
+      for (const k of r.keys) byState[spaceState(k.metadata, grace, now)]++
       cursor = r.list_complete ? undefined : r.cursor
     } while (cursor)
-    return json({ licences, activeLicences: active, syncSpaces: spaces })
+    return json({ licences, activeLicences: active, syncSpaces: spaces, spaces: byState, graceDays: limits(env).graceDays })
+  }
+
+  if (action === 'cleanup') {
+    // delete spaces no member has ever written to (left from the free tier), untouched for graceDays
+    const grace = limits(env).graceDays * DAY
+    const now = Date.now()
+    let removed = 0
+    let cursor
+    do {
+      const r = await env.SYNC.list({ prefix: 'v1:', cursor })
+      for (const k of r.keys) {
+        if (spaceState(k.metadata, grace, now) === 'legacy' && now - (k.metadata?.t || 0) > grace) {
+          await env.SYNC.delete(k.name)
+          removed++
+        }
+      }
+      cursor = r.list_complete ? undefined : r.cursor
+    } while (cursor)
+    return json({ removed })
   }
 
   if (action === 'list') {

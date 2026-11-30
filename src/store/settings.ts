@@ -5,6 +5,16 @@ import { OLD_DEFAULT_URLS, RETIRED_MODELS } from '../lib/ai/providers'
 export type Theme = 'light' | 'dark' | 'system'
 export type Accent = 'ink' | 'forest' | 'navy' | 'brick' | 'ochre' | 'plum'
 
+export interface SyncUsage {
+  bytes: number
+  maxBytes: number
+  writes: number
+  maxWrites: number
+  /** ms timestamp the cloud copy will be deleted; 0 = kept; null = unknown */
+  deleteAt: number | null
+  at: number
+}
+
 export interface ProviderConfig {
   apiKey: string
   baseURL: string
@@ -51,6 +61,8 @@ export interface Settings {
   syncGist: { token: string; gistId?: string }
   syncPausedUntil: number
   syncPauseReason: string
+  /** last usage report from the official sync server */
+  syncUsage: SyncUsage | null
   /** membership */
   licenseToken: string
   license: LicenseInfo | null
@@ -85,6 +97,7 @@ export const useSettings = create<Settings>()(
       syncGist: { token: '' },
       syncPausedUntil: 0,
       syncPauseReason: '',
+      syncUsage: null,
       licenseToken: '',
       license: null,
       licenseCheckedAt: 0,

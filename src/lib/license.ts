@@ -12,7 +12,7 @@ export interface PlanOption {
 export interface LicenseConfig {
   purchase: boolean
   plans: PlanOption[]
-  limits: { free: { dailyWrites: number; maxBytes: number }; pro: { dailyWrites: number; maxBytes: number }; maxDevices: number }
+  limits: { free: { dailyWrites: number; maxBytes: number }; pro: { dailyWrites: number; maxBytes: number }; maxDevices: number; freeSync?: boolean; graceDays?: number }
 }
 
 const DEVICE_KEY = 'penny-device-id'
@@ -63,16 +63,21 @@ export function getConfig() {
 
 function store(j: { token?: string; license: LicenseInfo; device?: string }) {
   useSettings.getState().set({
-    ...(j.token ? { licenseToken: j.token } : {}),
+    ...(j.token ? { licenseToken: j.token, syncPausedUntil: 0, syncPauseReason: '' } : {}),
     license: { ...j.license, device: j.device },
     licenseCheckedAt: Date.now(),
   })
 }
 
+/**
+ * Activate a code. While this device holds an active timed membership the new code is added
+ * on top of it (renewal: the expiry moves later) instead of starting a separate licence.
+ */
 export async function activate(code: string) {
-  const j = await call('activate', { code, deviceId: deviceId(), deviceName: deviceName() })
+  const renew = useSettings.getState().licenseToken || undefined
+  const j = await call('activate', { code, deviceId: deviceId(), deviceName: deviceName(), renew })
   store(j)
-  return j.license as LicenseInfo
+  return Object.assign(j.license as LicenseInfo, { renewed: !!j.renewed })
 }
 
 /** Refresh at most every 12h (or when forced). Marks the licence with a problem when the server rejects it. */

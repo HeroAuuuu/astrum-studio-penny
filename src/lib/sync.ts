@@ -11,7 +11,8 @@
  */
 import { db, getMeta, setMeta } from './db'
 import { useSettings } from '../store/settings'
-import { ConflictError, JIANGUOYUN_URL, PauseError, gistBackend, officialBackend, webdavBackend, type Backend } from './syncBackends'
+import { ConflictError, JIANGUOYUN_URL, MembershipError, PauseError, gistBackend, officialBackend, webdavBackend, type Backend } from './syncBackends'
+import { isPro } from './license'
 
 const TABLES = ['transactions', 'categories', 'accounts', 'recurring', 'goals', 'debts', 'reports', 'meta'] as const
 type TableName = (typeof TABLES)[number]
@@ -215,6 +216,13 @@ export interface SyncResult {
   pulled: number
   pushed: boolean
   version: string
+  /** official sync without membership: cloud changes were pulled, nothing uploaded */
+  readOnly?: boolean
+}
+
+/** Official sync is members-only for uploads; without membership it can still be read. */
+export function officialReadOnly(s = useSettings.getState()) {
+  return s.syncBackend === 'official' && !isPro(s)
 }
 
 let lastPush = 0
@@ -265,6 +273,13 @@ async function doSync(join = false): Promise<SyncResult> {
     for (const t of TABLES) for (const k of Object.keys(before[t])) if (!(k in after[t])) pulled++
     await applyLocal(merged)
 
+    if (officialReadOnly()) {
+      // keep the cloud copy as the common base, so local edits are uploaded once membership is back
+      if (r.data) await setMeta('sync.base', baseOf(remote))
+      useSettings.getState().set({ syncLastAt: Date.now(), syncVersion: r.version })
+      return { pulled, pushed: false, version: r.version, readOnly: true }
+    }
+
     if (r.data && sameBase(baseOf(remote), after)) {
       await setMeta('sync.base', after)
       useSettings.getState().set({ syncLastAt: Date.now(), syncVersion: r.version, syncPausedUntil: 0, syncPauseReason: '' })
@@ -276,6 +291,10 @@ async function doSync(join = false): Promise<SyncResult> {
     } catch (e) {
       if (e instanceof ConflictError) continue // someone else wrote meanwhile — pull and merge again
       if (e instanceof PauseError) useSettings.getState().set({ syncPausedUntil: e.until, syncPauseReason: e.message })
+      if (e instanceof MembershipError) {
+        if (r.data) await setMeta('sync.base', baseOf(remote))
+        return { pulled, pushed: false, version: r.version, readOnly: true }
+      }
       throw e
     }
     await setMeta('sync.base', after)
@@ -295,7 +314,7 @@ export async function deleteCloudCopy() {
 }
 
 export async function disableSync() {
-  useSettings.getState().set({ syncKey: '', syncLastAt: 0, syncVersion: 0, syncPausedUntil: 0, syncPauseReason: '' })
+  useSettings.getState().set({ syncKey: '', syncLastAt: 0, syncVersion: 0, syncPausedUntil: 0, syncPauseReason: '', syncUsage: null })
   await db.meta.delete('sync.base')
 }
 
@@ -314,6 +333,11 @@ function emit(s: { state: 'idle' | 'syncing' | 'error'; error?: string }) {
 export async function autoSync() {
   const st = useSettings.getState()
   if (!st.syncKey || !navigator.onLine) return
+  if (officialReadOnly(st)) {
+    // no background traffic without membership; the user can still pull manually
+    emit({ state: 'error', error: '会员未开通或已到期，官方云同步暂停上传' })
+    return
+  }
   if (st.syncPausedUntil > Date.now()) {
     emit({ state: 'error', error: st.syncPauseReason || '同步已暂停' })
     return
