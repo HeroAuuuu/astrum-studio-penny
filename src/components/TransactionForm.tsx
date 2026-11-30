@@ -1,13 +1,13 @@
 import clsx from 'clsx'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowRightLeft, CalendarDays, Delete, Trash2, Wallet, Hash, Users, Minus, Plus } from 'lucide-react'
+import { ArrowRightLeft, CalendarDays, Copy, Delete, Trash2, Wallet, Hash, Users, Minus, Plus } from 'lucide-react'
 import { Sheet, toast, confirmDialog } from './ui/overlay'
 import { CategoryIcon, Segmented, Button } from './ui'
 import { useAccounts, useCategories } from '../lib/hooks'
 import { useUI } from '../store/ui'
 import { useSettings } from '../store/settings'
-import { db, type TxType } from '../lib/db'
+import { db, type Transaction, type TxType } from '../lib/db'
 import { addTxs, buildHistory, deleteTxs, updateTx } from '../lib/tx'
 import { dayjs, fmt, nowTime, round2, today } from '../lib/format'
 import { guessCategory } from '../lib/stats'
@@ -15,13 +15,58 @@ import { budgetAlerts } from '../lib/alerts'
 import { createDebt, deleteDebt } from '../lib/debts'
 import { childrenOf } from '../lib/categories'
 
+export interface QuickPick {
+  type: 'expense' | 'income'
+  amount: number
+  categoryId: string
+  accountId: string
+  note: string
+}
+
+/**
+ * Entries the user makes again and again (same note, category and amount), ranked by how often
+ * they happen, with a boost for ones usually made around this time of day (breakfast at 8, lunch at 12…).
+ */
+export async function frequentPicks(limit = 6): Promise<QuickPick[]> {
+  const since = dayjs().subtract(90, 'day').format('YYYY-MM-DD')
+  const txs = await db.transactions.where('date').aboveOrEqual(since).toArray()
+  const hour = new Date().getHours()
+  const nearNow = (t: Transaction) => {
+    const h = Number((t.time ?? '').slice(0, 2))
+    return t.time ? Math.abs(h - hour) <= 1 || Math.abs(h - hour) >= 23 : false
+  }
+  // one chip per item (note + category); its price is the one paid most often (ties: the latest)
+  const groups = new Map<string, { pick: QuickPick; n: number; near: number; last: number; prices: Map<number, { n: number; last: number }> }>()
+  for (const t of txs) {
+    if (t.type === 'transfer' || !t.note || t.note.length > 16 || /AA \d+ 人/.test(t.note)) continue
+    const key = `${t.type}|${t.categoryId}|${t.note}`
+    const g = groups.get(key) ?? { pick: { type: t.type, amount: t.amount, categoryId: t.categoryId, accountId: t.accountId, note: t.note }, n: 0, near: 0, last: 0, prices: new Map() }
+    g.n++
+    if (nearNow(t)) g.near++
+    if (t.ts > g.last) {
+      g.last = t.ts
+      g.pick.accountId = t.accountId // the account used most recently
+    }
+    const pr = g.prices.get(t.amount) ?? { n: 0, last: 0 }
+    pr.n++
+    pr.last = Math.max(pr.last, t.ts)
+    g.prices.set(t.amount, pr)
+    groups.set(key, g)
+  }
+  return [...groups.values()]
+    .filter((g) => g.n >= 2)
+    .sort((a, b) => b.n + b.near * 2 - (a.n + a.near * 2) || b.last - a.last)
+    .slice(0, limit)
+    .map((g) => ({ ...g.pick, amount: [...g.prices.entries()].sort((a, b) => b[1].n - a[1].n || b[1].last - a[1].last)[0][0] }))
+}
+
 function evalExpr(expr: string): number {
   const parts = expr.match(/[+-]?[^+-]+/g) ?? []
   return round2(parts.reduce((s, p) => s + (parseFloat(p) || 0), 0))
 }
 
 export function TransactionForm() {
-  const { form, closeForm } = useUI()
+  const { form, closeForm, openForm } = useUI()
   const cats = useCategories()
   const accs = useAccounts()
   const defaultAccountId = useSettings((s) => s.defaultAccountId)
@@ -39,6 +84,7 @@ export function TransactionForm() {
   const [saving, setSaving] = useState(false)
   /** AA split: n people in total (including me) and who the others are. */
   const [aa, setAa] = useState<{ n: number; names: string } | null>(null)
+  const [picks, setPicks] = useState<QuickPick[]>([])
   const history = useRef<Map<string, string>>(undefined)
   const dateRef = useRef<HTMLInputElement>(null)
   const noteRef = useRef<HTMLInputElement>(null)
@@ -59,7 +105,10 @@ export function TransactionForm() {
     setNote([src?.note ?? '', ...(src?.tags ?? []).map((t) => `#${t}`)].filter(Boolean).join(' '))
     setAa(null)
     buildHistory().then((h) => (history.current = h))
-  }, [form.open]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (!form.edit && !src?.amount) frequentPicks().then(setPicks).catch(() => setPicks([]))
+    else setPicks([])
+    // re-initialise when re-opened with other content (e.g. "记一笔同样的" from the edit view)
+  }, [form.open, form.edit, form.draft]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const allOfType = useMemo(() => cats.filter((c) => c.type === (type === 'income' ? 'income' : 'expense') && !c.hidden), [cats, type])
   /** the grid shows top-level categories; sub-categories appear as chips under the selected parent */
@@ -223,9 +272,19 @@ export function TransactionForm() {
           ]}
         />
         {edit && (
-          <Button variant="ghost" size="icon" onClick={remove} aria-label="删除" className="text-expense">
-            <Trash2 className="size-[18px]" />
-          </Button>
+          <div className="flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => openForm({ draft: { type: edit.type, amount: edit.amount, categoryId: edit.categoryId, accountId: edit.accountId, toAccountId: edit.toAccountId, note: edit.note, tags: edit.tags } })}
+              title="用这笔的内容在今天再记一笔"
+            >
+              <Copy className="size-4" /> 再记一笔
+            </Button>
+            <Button variant="ghost" size="icon" onClick={remove} aria-label="删除" className="text-expense">
+              <Trash2 className="size-[18px]" />
+            </Button>
+          </div>
         )}
       </div>
 
@@ -249,6 +308,37 @@ export function TransactionForm() {
           {hasOp ? amount : expr || '0'}
         </div>
       </div>
+
+      {/* Frequent entries: one tap fills everything, then just press 完成 */}
+      {!edit && !expr && type !== 'transfer' && picks.some((q) => q.type === type) && (
+        <div className="no-scrollbar -mx-1 mt-2.5 flex gap-1.5 overflow-x-auto px-1">
+          <span className="flex shrink-0 items-center text-[11.5px] text-muted">常用</span>
+          {picks
+            .filter((q) => q.type === type)
+            .map((q) => {
+              const qc = cats.find((c) => c.id === q.categoryId)
+              return (
+                <button
+                  key={`${q.categoryId}|${q.note}|${q.amount}`}
+                  type="button"
+                  onClick={() => {
+                    setExpr(String(q.amount))
+                    setCategoryId(q.categoryId)
+                    setCatTouched(true)
+                    if (activeAccs.some((a) => a.id === q.accountId)) setAccountId(q.accountId)
+                    setNote(q.note)
+                    navigator.vibrate?.(5)
+                  }}
+                  className="flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-line pl-1.5 pr-3 text-[12.5px] transition hover:border-line-strong active:scale-95"
+                >
+                  <span className="size-2 rounded-full" style={{ background: qc?.color ?? 'var(--muted)' }} />
+                  <span className="text-fg-2">{q.note}</span>
+                  <span className="num font-medium">{fmt(q.amount)}</span>
+                </button>
+              )
+            })}
+        </div>
+      )}
 
       {/* Categories / transfer accounts */}
       {type !== 'transfer' ? (
@@ -339,7 +429,7 @@ export function TransactionForm() {
             ref={noteRef}
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder="备注，#标签"
+            placeholder="备注"
             className="h-9 w-full rounded-xl bg-surface-2 pl-3 pr-8 text-[13px] outline-none placeholder:text-muted focus:ring-2 focus:ring-accent-soft"
           />
           <AnimatePresence>
@@ -347,7 +437,7 @@ export function TransactionForm() {
               <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute right-2 top-1/2 -translate-y-1/2 rounded bg-surface-3 px-1 text-[10px] text-muted" title="已根据备注自动匹配分类">自动</motion.span>
             )}
           </AnimatePresence>
-          {!note && <Hash className="pointer-events-none absolute right-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted" />}
+          {!note && <Hash className="pointer-events-none absolute right-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted" aria-label="输入 # 加标签" />}
         </div>
       </div>
 

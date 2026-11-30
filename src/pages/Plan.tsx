@@ -45,6 +45,8 @@ function BudgetCard() {
   const pm = useMemo(() => parentMapOf(cats), [cats])
   const allocated = exp.reduce((a, c) => a + (c.budget ?? 0), 0)
   const quick = [800, 1200, 1500, 2000, 2500, 3000]
+  const [showAll, setShowAll] = useState(false)
+  const hiddenCount = exp.filter((c) => !c.budget && spentFor(c.id, s.byCategory, pm) <= 0).length
 
   return (
     <Card className="p-5">
@@ -88,7 +90,7 @@ function BudgetCard() {
       </div>
       <p className="mt-1 text-[12px] text-muted">给容易超支的分类（外卖、奶茶、网购…）单独设上限，超了首页会提醒你。</p>
       <div className="mt-3 space-y-2">
-        {exp.map((c) => {
+        {exp.filter((c) => showAll || c.budget || spentFor(c.id, s.byCategory, pm) > 0).map((c) => {
           const spent = spentFor(c.id, s.byCategory, pm)
           return (
             <div key={c.id} className="flex items-center gap-3 rounded-xl px-1 py-1">
@@ -114,6 +116,11 @@ function BudgetCard() {
           )
         })}
       </div>
+      {hiddenCount > 0 && (
+        <button onClick={() => setShowAll((v) => !v)} className="mt-2 w-full rounded-xl py-2 text-[12.5px] text-muted transition hover:bg-surface-2 hover:text-fg">
+          {showAll ? '收起没有花费的分类' : `还有 ${hiddenCount} 个分类本期没花钱，也不限额 · 展开`}
+        </button>
+      )}
     </Card>
   )
 }

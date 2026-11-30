@@ -262,3 +262,13 @@ input[type='time']::-webkit-date-and-time-value {
   text-align: left;
   margin: 0;
 }
+
+/* offset for content pinned below the (mobile-only) sticky page header */
+:root {
+  --sticky-top: calc(max(env(safe-area-inset-top), 14px) + 65px);
+}
+@media (min-width: 768px) {
+  :root {
+    --sticky-top: 0px;
+  }
+}

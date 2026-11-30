@@ -159,14 +159,15 @@ export default function Dashboard() {
             </div>
           </div>
 
-          <InstallNudge />
-          <BackupNudge count={count} />
-
           {/* AI quick bar + insights */}
           <div className="flex flex-col gap-4 lg:col-span-4">
             <AIQuickCard onText={(t) => openQuick({ text: t })} onOpen={() => openQuick()} />
             <InsightsCard periodKey={key} hasData={s.count > 0} />
           </div>
+
+          {/* full-width nudges go after the first row so they never split hero | side column */}
+          <InstallNudge />
+          <BackupNudge count={count} />
 
           {/* Pace */}
           <Card className="p-5 lg:col-span-8">
@@ -255,8 +256,11 @@ export default function Dashboard() {
             )}
           </Card>
 
+          <div className="flex flex-col gap-4 lg:col-span-4">
+          <WeekCard />
+
           {/* Donut */}
-          <Card className="p-5 lg:col-span-4">
+          <Card className="p-5">
             <CardTitle action={<Link to="/stats" className="text-[12.5px] text-accent">详细统计</Link>}>支出构成</CardTitle>
             {byTop.length ? (
               <Suspense fallback={<ChartSkeleton h={220} />}>
@@ -266,9 +270,83 @@ export default function Dashboard() {
               <div className="py-10 text-center text-[13px] text-muted">暂无支出</div>
             )}
           </Card>
+          </div>
         </div>
       )}
     </Page>
+  )
+}
+
+const WEEK = ['一', '二', '三', '四', '五', '六', '日']
+
+/** This week (Mon–Sun) at a glance, always the real current week, compared with the same days last week. */
+function WeekCard() {
+  const now = dayjs()
+  const dow = (now.day() + 6) % 7 // 0 = Monday
+  const start = now.subtract(dow, 'day')
+  const fmtD = (d: dayjs.Dayjs) => d.format('YYYY-MM-DD')
+  const txs = useRangeTx(fmtD(start.subtract(7, 'day')), fmtD(start.add(6, 'day')))
+  const cmap = useCategoryMap()
+  const pm = useParentMap()
+  const w = useMemo(() => {
+    const all = txs ?? []
+    const mine = all.filter((t) => t.date >= fmtD(start))
+    const lastSame = all.filter((t) => t.date < fmtD(start) && t.date <= fmtD(start.subtract(7 - dow, 'day')))
+    const s = summarize(mine)
+    const ls = summarize(lastSame)
+    const days = WEEK.map((_, i) => {
+      const d = fmtD(start.add(i, 'day'))
+      return { label: WEEK[i], date: d, v: s.byDay.get(d)?.expense ?? 0, future: i > dow }
+    })
+    const zero = days.filter((d) => !d.future && d.v === 0).length
+    const top = rollup(s.byCategory, pm)[0]
+    return { s, ls, days, zero, top }
+  }, [txs, pm]) // eslint-disable-line react-hooks/exhaustive-deps
+  const max = Math.max(...w.days.map((d) => d.v), 1)
+  const diff = w.s.expense - w.ls.expense
+  return (
+    <Card className="p-5">
+      <CardTitle action={<span className="text-[12px] text-muted">{start.format('M.D')} – {start.add(6, 'day').format('M.D')}</span>}>本周</CardTitle>
+      <div className="flex items-end justify-between gap-3">
+        <div>
+          <div className="num text-[24px] font-bold leading-none">{fmt(w.s.expense)}</div>
+          <div className="mt-1.5 text-[12px] text-muted">
+            {w.ls.expense > 0 ? (
+              <>
+                比上周同期{' '}
+                <span className={clsx('num font-medium', diff > 0 ? 'text-expense' : 'text-income')}>
+                  {diff > 0 ? '多' : '少'} {fmt(Math.abs(diff))}
+                </span>
+              </>
+            ) : (
+              '上周同期没有支出'
+            )}
+          </div>
+        </div>
+        <div className="flex h-14 items-end gap-1.5" aria-hidden>
+          {w.days.map((d, i) => (
+            <div key={d.date} className="flex flex-col items-center gap-1">
+              <div
+                className={clsx('w-3.5 rounded-[4px]', d.future ? 'bg-surface-2' : i === dow ? 'bg-accent' : 'bg-fg/70')}
+                style={{ height: d.future ? 4 : Math.max(4, (d.v / max) * 40) }}
+                title={`周${d.label} ${fmt(d.v)}`}
+              />
+              <span className={clsx('text-[10px]', i === dow ? 'font-semibold text-fg' : 'text-muted')}>{d.label}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="mt-4 grid grid-cols-2 gap-2 text-[12px]">
+        <div className="rounded-xl bg-surface-2 px-3 py-2">
+          <div className="text-muted">花得最多</div>
+          <div className="mt-0.5 truncate font-medium">{w.top ? `${cmap.get(w.top.id)?.name ?? '其他'} ${fmt(w.top.amount, { compact: true })}` : '—'}</div>
+        </div>
+        <div className="rounded-xl bg-surface-2 px-3 py-2">
+          <div className="text-muted">零消费日</div>
+          <div className="mt-0.5 font-medium">{w.zero ? `${w.zero} 天` : '还没有'}</div>
+        </div>
+      </div>
+    </Card>
   )
 }
 

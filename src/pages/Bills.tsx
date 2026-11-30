@@ -134,7 +134,7 @@ export default function Bills() {
             ))}
           </div>
         ) : list.length ? (
-          <TxGroups txs={list.slice(0, 600)} />
+          <TxGroups txs={list.slice(0, 600)} sticky />
         ) : (
           <Empty icon={<ListOrdered className="size-7" />} title={q || activeFilters ? '没有匹配的账目' : '这段时间还没有账目'} desc={q ? '换个关键词试试' : undefined} />
         )}

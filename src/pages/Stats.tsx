@@ -47,12 +47,16 @@ export default function Stats() {
     const first = periodOf(keys[0], sd)
     const last = periodOf(keys[5], sd)
     const all = await db.transactions.where('date').between(first.start, last.end, true, true).toArray()
-    return keys.map((k) => {
+    const rows = keys.map((k) => {
       const pp = periodOf(k, sd)
       const ss = summarize(all.filter((t) => t.date >= pp.start && t.date <= pp.end))
       return { key: k, label: dayjs(k + '-01').format('M月'), income: ss.income, expense: ss.expense }
     })
+    // months before the first record are just empty space: drop them, but keep at least 3 bars
+    const firstUsed = rows.findIndex((r) => r.income || r.expense)
+    return firstUsed < 0 ? rows.slice(-3) : rows.slice(Math.min(firstUsed, rows.length - 3))
   }, [key, sd])
+  const trendAvg = trend?.length ? trend.reduce((a, r) => a + r.expense, 0) / trend.length : 0
 
   const dayTx = useMemo(() => (day ? (txs ?? []).filter((t) => t.date === day).sort((a, b) => b.ts - a.ts) : []), [day, txs])
 
@@ -175,7 +179,9 @@ export default function Stats() {
         </Card>
 
         <Card className="p-5 lg:col-span-12">
-          <CardTitle>近 6 个月趋势</CardTitle>
+          <CardTitle action={trend && trend.length > 1 ? <span className="text-[12px] text-muted">月均支出 <span className="num font-medium text-fg">{fmt(Math.round(trendAvg))}</span></span> : null}>
+            近 {trend?.length ?? 6} 个月趋势
+          </CardTitle>
           {trend ? <TrendBars data={trend} /> : <div className="shimmer h-[220px] rounded-xl" />}
         </Card>
 

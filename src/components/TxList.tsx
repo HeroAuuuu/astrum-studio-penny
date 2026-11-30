@@ -99,7 +99,8 @@ export function TxRow({ t, index = 0 }: { t: Transaction; index?: number }) {
   )
 }
 
-export function TxGroups({ txs, limitDays, limitItems }: { txs: Transaction[]; limitDays?: number; limitItems?: number }) {
+/** `sticky`: day headers stay pinned under the page header while scrolling long lists. */
+export function TxGroups({ txs, limitDays, limitItems, sticky }: { txs: Transaction[]; limitDays?: number; limitItems?: number; sticky?: boolean }) {
   let groups = groupByDate(txs).slice(0, limitDays)
   if (limitItems) {
     let left = limitItems
@@ -119,7 +120,12 @@ export function TxGroups({ txs, limitDays, limitItems }: { txs: Transaction[]; l
         const inc = round2(list.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0))
         return (
           <div key={date}>
-            <div className="mb-1 flex items-center justify-between px-2 text-[12.5px]">
+            <div
+              className={clsx(
+                'mb-1 flex items-center justify-between px-2 text-[12.5px]',
+                sticky && 'sticky top-[var(--sticky-top)] z-10 -mx-0.5 rounded-lg bg-[color-mix(in_oklab,var(--surface)_92%,transparent)] py-1.5 backdrop-blur-md',
+              )}
+            >
               <span className="font-medium text-fg-2">
                 {relDate(date)} <span className="text-muted">{weekday(date)}</span>
               </span>
