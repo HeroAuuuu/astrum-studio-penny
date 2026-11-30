@@ -2,7 +2,7 @@ import { fmtForeign } from '../lib/fx'
 import clsx from 'clsx'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
-import { ClipboardPaste, ImagePlus, PenLine, Trash2, X, Check, Cpu, Zap, ArrowRight } from 'lucide-react'
+import { ClipboardPaste, Mic, ImagePlus, PenLine, Trash2, X, Check, Cpu, Zap, ArrowRight } from 'lucide-react'
 import { Sheet, toast } from './ui/overlay'
 import { Button, CategoryIcon, Listbox, type Option } from './ui'
 import { useUI } from '../store/ui'
@@ -48,6 +48,61 @@ export function QuickAI() {
     const list = [...files].filter((f) => f.type.startsWith('image/')).slice(0, 6)
     const urls = await Promise.all(list.map((f) => fileToDataURL(f)))
     setImages((s) => [...s, ...urls].slice(0, 6))
+  }
+
+  /* ---------- voice: browser speech recognition (Safari → Apple, Chrome → Google) ---------- */
+  type Rec = { lang: string; interimResults: boolean; continuous: boolean; start(): void; stop(): void; abort(): void; onresult: ((e: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null; onerror: ((e: { error: string }) => void) | null; onend: (() => void) | null }
+  const SR = (window as unknown as { SpeechRecognition?: new () => Rec; webkitSpeechRecognition?: new () => Rec }).SpeechRecognition ?? (window as unknown as { webkitSpeechRecognition?: new () => Rec }).webkitSpeechRecognition
+  const [listening, setListening] = useState(false)
+  const recRef = useRef<Rec | null>(null)
+  useEffect(() => () => recRef.current?.abort(), [])
+  useEffect(() => {
+    if (!quick.open) recRef.current?.abort()
+  }, [quick.open])
+
+  function toggleVoice() {
+    if (listening) return recRef.current?.stop()
+    if (!SR) return toast.info('这个浏览器不支持语音识别，可以用输入法键盘上的话筒说话')
+    const rec = new SR()
+    rec.lang = 'zh-CN'
+    rec.interimResults = true
+    rec.continuous = false // stops by itself after a pause
+    const base = text.trim() ? text.trim() + ' ' : ''
+    let said = ''
+    rec.onresult = (e) => {
+      let interim = ''
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const r = e.results[i]
+        if (r.isFinal) said += r[0].transcript
+        else interim += r[0].transcript
+      }
+      setText(base + said + interim)
+    }
+    rec.onerror = (e) => {
+      const msg: Record<string, string> = {
+        'not-allowed': '没有麦克风权限：请在浏览器设置里允许 Penny 使用麦克风',
+        'service-not-allowed': '没有麦克风权限：请在浏览器设置里允许 Penny 使用麦克风',
+        network: '语音识别服务连不上（Chrome 的语音识别需要访问谷歌），可以改用输入法键盘上的话筒',
+        'no-speech': '没听到声音，再试一次？',
+        'audio-capture': '没有找到麦克风',
+      }
+      if (e.error !== 'aborted') toast.error(msg[e.error] ?? '语音识别出错了，可以改用输入法的语音输入')
+    }
+    rec.onend = () => {
+      setListening(false)
+      recRef.current = null
+      const t = (base + said).trim()
+      setText(t)
+      if (said.trim()) run(t, images)
+    }
+    recRef.current = rec
+    try {
+      rec.start()
+      setListening(true)
+      navigator.vibrate?.(10)
+    } catch {
+      toast.error('语音识别启动失败')
+    }
   }
 
   /** Screenshot or text from the clipboard (e.g. put there by an iOS 快捷指令), then recognise right away. */
@@ -157,7 +212,7 @@ export function QuickAI() {
               run()
             }
           }}
-          placeholder={'一句话记多笔：早饭6 午饭14 奶茶16\n也可以粘贴/拖入 支付截图、账单截图、小票'}
+          placeholder={'一句话记多笔：早饭6 午饭14 奶茶16\n也可以点「说话」，或粘贴 / 拖入付款截图、小票'}
           className="w-full resize-none bg-transparent px-2.5 py-2 text-[15px] leading-relaxed outline-none placeholder:text-muted"
         />
         {images.length > 0 && (
@@ -173,18 +228,22 @@ export function QuickAI() {
           </div>
         )}
         <div className="flex items-center justify-between gap-2 px-1.5 pb-1">
-          <div className="flex items-center gap-1">
+          <div className="flex min-w-0 items-center gap-0.5 sm:gap-1">
             <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => e.target.files && addFiles(e.target.files)} />
             <Button variant="ghost" size="sm" onClick={() => fileRef.current?.click()} title="选择付款截图 / 小票照片">
-              <ImagePlus className="size-4" /> 截图
+              <ImagePlus className="size-4" /> <span className="max-sm:sr-only">截图</span>
+            </Button>
+            <Button variant="ghost" size="sm" onClick={toggleVoice} className={clsx(listening && 'bg-expense-soft text-expense')} title="说一句话记账，说完自动识别" aria-pressed={listening}>
+              {listening ? <span className="relative flex size-4 items-center justify-center"><span className="absolute size-3 animate-ping rounded-full bg-expense/50" /><span className="size-2 rounded-full bg-expense" /></span> : <Mic className="size-4" />}
+              {listening ? '停止' : '说话'}
             </Button>
             <Button variant="ghost" size="sm" onClick={pasteClipboard} title="粘贴剪贴板里的截图或文字（配合快捷指令使用）">
-              <ClipboardPaste className="size-4" /> 粘贴
+              <ClipboardPaste className="size-4" /> <span className="max-sm:sr-only">粘贴</span>
             </Button>
             {ready && (
               <button
                 onClick={() => setMode((m) => (m === 'ai' ? 'local' : 'ai'))}
-                className={clsx('flex h-8 items-center gap-1 rounded-xl px-2.5 text-[12px] font-medium transition', mode === 'ai' ? 'bg-accent-soft text-accent' : 'bg-surface-3 text-fg-2')}
+                className={clsx('flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl px-2.5 text-[12px] font-medium transition', mode === 'ai' ? 'bg-accent-soft text-accent' : 'bg-surface-3 text-fg-2')}
                 title="本地模式无需联网，规则解析"
               >
                 {mode === 'ai' ? <Cpu className="size-3.5" /> : <Zap className="size-3.5" />}
