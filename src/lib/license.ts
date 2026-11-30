@@ -11,6 +11,8 @@ export interface PlanOption {
 }
 export interface LicenseConfig {
   purchase: boolean
+  /** codes are handed out by 爱发电 auto-delivery; order-number redemption is off */
+  delivery?: boolean
   plans: PlanOption[]
   limits: { free: { dailyWrites: number; maxBytes: number }; pro: { dailyWrites: number; maxBytes: number }; maxDevices: number; freeSync?: boolean; graceDays?: number }
 }

@@ -10,7 +10,7 @@
 
 import { clientIp, error, json, limits, rateLimit, safeEqual } from '../../../server/lib.js'
 import { plans, rawPlans } from '../../../server/lib.js'
-import { afdianApi, afdianConfigured, afdianQueryOrder, fulfillOrder, codeHash, issueLicense, itemId, licKey, loadLicense, normalizeCode, orderView, purchaseOptions, resolveOrder, saveLicense, summary, status } from '../../../server/license.js'
+import { afdianApi, afdianConfigured, afdianMode, afdianQueryOrder, fulfillOrder, codeHash, issueLicense, itemId, licKey, loadLicense, normalizeCode, orderView, purchaseOptions, resolveOrder, saveLicense, summary, status } from '../../../server/license.js'
 
 const DAY = 86_400_000
 
@@ -107,7 +107,7 @@ export async function onRequest({ request, env, params }) {
 
   if (action === 'afdian') {
     const raw = rawPlans(env)
-    const out = { configured: afdianConfigured(env), itemId: itemId(env), plansConfigured: plans(env).length, plansIgnored: (raw || []).length - plans(env).length, plansValid: raw !== null, options: [], learned: {}, log: [], recent: [], apiError: '' }
+    const out = { mode: await afdianMode(env), modeLocked: env.AFDIAN_MODE === 'site' || env.AFDIAN_MODE === 'delivery', configured: afdianConfigured(env), itemId: itemId(env), plansConfigured: plans(env).length, plansIgnored: (raw || []).length - plans(env).length, plansValid: raw !== null, options: [], learned: {}, log: [], recent: [], apiError: '' }
     out.options = out.configured ? await purchaseOptions(env) : []
     out.learned = (await env.SYNC.get('afdian:skus', 'json')) || {}
     out.log = (await env.SYNC.get('afdian:log', 'json')) || []
@@ -125,11 +125,17 @@ export async function onRequest({ request, env, params }) {
     return json(out)
   }
 
+  if (action === 'afdian-mode') {
+    const mode = b.mode === 'site' ? 'site' : 'delivery'
+    await env.SYNC.put('afdian:mode', mode)
+    return json({ mode })
+  }
+
   if (action === 'fulfill') {
     // manually (re)issue for an order number — same checks as the webhook
     const o = await afdianQueryOrder(env, String(b.orderNo || '')).catch((e) => ({ error: e.message }))
     if (!o || o.error) return error(404, 'not-found', o?.error || '爱发电查不到这个订单')
-    const r = await fulfillOrder(env, o)
+    const r = await fulfillOrder(env, o, { force: true })
     return r.ok ? json({ code: r.code }) : error(400, r.reason, r.reason === 'unpaid' ? '订单未支付' : '不是会员商品')
   }
 

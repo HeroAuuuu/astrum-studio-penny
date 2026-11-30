@@ -412,7 +412,9 @@ export function MembershipSection() {
               </div>
               {manual && !waiting && (
                 <div className="rounded-xl border border-line px-3.5 py-3 text-[12.5px] leading-relaxed text-fg-2">
-                  在爱发电选择方案并付款后，到「我的订单」复制订单号，填到下面的「用爱发电订单号兑换」即可开通。
+                  {cfg.delivery
+                    ? '付款后，爱发电会在订单详情（和私信）里给你卡密，复制回来粘贴到下面激活即可。'
+                    : '在爱发电选择方案并付款后，到「我的订单」复制订单号，填到下面的「用爱发电订单号兑换」即可开通。'}
                 </div>
               )}
               {waiting && (
@@ -436,12 +438,25 @@ export function MembershipSection() {
           <Field label={pro ? '用新卡密续费' : '已有卡密'}>
             <div className="flex gap-2">
               <Input value={code} onChange={(e) => setCode(e.target.value)} placeholder="PNY-XXXXX-XXXXX-XXXXX-XXXXX" className="font-mono text-[13px]" spellCheck={false} autoComplete="off" />
+              {!code && typeof navigator.clipboard?.readText === 'function' && (
+                <Button
+                  variant="secondary"
+                  onClick={async () => {
+                    const t = await navigator.clipboard.readText().catch(() => '')
+                    const m = t.toUpperCase().match(/PNY(?:-?[0-9A-Z]{5}){4}/)
+                    if (m) setCode(m[0])
+                    else toast.info('剪贴板里没有卡密')
+                  }}
+                >
+                  粘贴
+                </Button>
+              )}
               <Button variant="primary" loading={busy === 'code'} onClick={() => run('code', async () => { done(await activate(code)); setCode('') })} disabled={!code.trim()}>
                 {pro ? '续费' : '激活'}
               </Button>
             </div>
           </Field>
-          {cfg?.purchase && (
+          {cfg?.purchase && !cfg.delivery && (
             <Field label="用爱发电订单号兑换" hint="在爱发电「我的订单」里复制">
               <div className="flex gap-2">
                 <Input inputMode="numeric" value={orderNo} onChange={(e) => setOrderNo(e.target.value.trim())} placeholder="订单号" className="font-mono text-[13px]" />

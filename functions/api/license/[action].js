@@ -9,7 +9,7 @@
 
 import { clientIp, error, json, limits, rateLimit, verifyToken } from '../../../server/lib.js'
 import {
-  STATUS_TEXT, afdianConfigured, afdianQueryOrder, bindDevice, codeHash, deviceHash, fulfillOrder,
+  STATUS_TEXT, afdianConfigured, afdianMode, afdianQueryOrder, bindDevice, codeHash, deviceHash, fulfillOrder,
   loadLicense, normalizeCode, purchaseOptions, saveLicense, status, summary, tokenFor, unseal,
 } from '../../../server/license.js'
 
@@ -33,6 +33,7 @@ export async function onRequest({ request, env, params }) {
   if (action === 'config' && request.method === 'GET') {
     return json({
       purchase: afdianConfigured(env),
+      delivery: afdianConfigured(env) ? (await afdianMode(env)) === 'delivery' : false,
       plans: afdianConfigured(env) ? await purchaseOptions(env) : [],
       limits: { free: L.free, pro: L.pro, maxDevices: L.defaultMaxDevices, freeSync: L.freeSync, graceDays: L.graceDays },
     })
@@ -146,6 +147,7 @@ export async function onRequest({ request, env, params }) {
     }
     if (!order) return error(404, 'order-not-found', '没有找到这个订单')
     const r = await fulfillOrder(env, order)
+    if (r.reason === 'delivery') return error(409, 'auto-delivery', '这笔订单的卡密由爱发电自动发货：在爱发电「我的订单」打开这笔订单（或查看爱发电私信）即可看到卡密，复制后在上面激活。')
     if (!r.ok) return error(400, r.reason, r.reason === 'unpaid' ? '订单尚未支付成功' : '这个订单不是 Penny 会员商品')
     return json({ code: r.code })
   }

@@ -37,6 +37,6 @@ export async function onRequest({ request, env }) {
     return json({ ec: 200, em: 'unknown order' })
   }
   const r = await fulfillOrder(env, order)
-  await log(r.ok ? '已发放会员' : r.reason === 'unpaid' ? '订单未支付' : '不是会员商品，忽略', { verified: orderView(order) })
+  await log(r.ok ? '已发放会员' : r.reason === 'delivery' ? '已付款（卡密由爱发电自动发货，本站不另发）' : r.reason === 'unpaid' ? '订单未支付' : '不是会员商品，忽略', { verified: orderView(order) })
   return json({ ec: 200, em: '' })
 }

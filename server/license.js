@@ -252,7 +252,9 @@ export async function learnSkus(env, order) {
 /** Plans to show in the app: explicit config → learned SKUs → the item page. */
 export async function purchaseOptions(env) {
   const item = itemId(env)
-  const skuLink = (skuId) => `${AFDIAN_SITE}/order/create?product_type=1&plan_id=${item}&sku=${encodeURIComponent(JSON.stringify([{ sku_id: skuId, count: 1 }]))}&custom_order_id={cid}`
+  // the {cid} claim only makes sense when this site issues the code
+  const claim = (await afdianMode(env)) === 'site' ? '&custom_order_id={cid}' : ''
+  const skuLink = (skuId) => `${AFDIAN_SITE}/order/create?product_type=1&plan_id=${item}&sku=${encodeURIComponent(JSON.stringify([{ sku_id: skuId, count: 1 }]))}${claim}`
   const cfg = plans(env)
   const fromCfg = cfg
     .filter((p) => p.sku_id || p.url || (p.plan_id && p.plan_id !== item))
@@ -262,7 +264,7 @@ export async function purchaseOptions(env) {
       price: p.price || '',
       days: Number(p.days) || 0,
       desc: p.desc || '',
-      url: p.url || (p.sku_id ? skuLink(p.sku_id) : `${AFDIAN_SITE}/order/create?plan_id=${p.plan_id}&product_type=0&custom_order_id={cid}`),
+      url: p.url || (p.sku_id ? skuLink(p.sku_id) : `${AFDIAN_SITE}/order/create?plan_id=${p.plan_id}&product_type=0${claim}`),
     }))
   if (fromCfg.length) return fromCfg
   const learned = (await env.SYNC.get('afdian:skus', 'json')) || {}
@@ -298,13 +300,28 @@ export const orderView = (o) => ({
  * Turn a verified, paid order into a licence. Idempotent per out_trade_no:
  * re-sending the same order returns the same code.
  */
-export async function fulfillOrder(env, order) {
+/**
+ * Who hands the buyer a code — exactly one channel, or one purchase becomes two licences:
+ *  - 'delivery': 爱发电「自动发货」sends a pre-generated code (from the admin console). The site never issues for orders.
+ *  - 'site':     this site issues a code per verified order (webhook / order number / in-app auto claim).
+ * AFDIAN_MODE overrides; otherwise the admin console setting (KV), default 'delivery'.
+ */
+export async function afdianMode(env) {
+  if (env.AFDIAN_MODE === 'site' || env.AFDIAN_MODE === 'delivery') return env.AFDIAN_MODE
+  return (await env.SYNC.get('afdian:mode')) === 'site' ? 'site' : 'delivery'
+}
+
+/** `force`: admin re-issue, allowed in either mode. */
+export async function fulfillOrder(env, order, { force = false } = {}) {
   if (!order || Number(order.status) !== 2) return { ok: false, reason: 'unpaid' }
   const key = `order:${order.out_trade_no}`
   const prev = await env.SYNC.get(key, 'json')
   let code
   if (prev?.box) code = await unseal(env, prev.box)
-  else {
+  else if (!force && (await afdianMode(env)) === 'delivery') {
+    if (resolveOrder(env, order)) await learnSkus(env, order).catch(() => {})
+    return { ok: false, reason: 'delivery' }
+  } else {
     const g = resolveOrder(env, order)
     if (!g) return { ok: false, reason: 'unknown-plan' }
     const issued = await issueLicense(env, { days: g.days, note: `爱发电 ${g.name} ${order.out_trade_no}`.trim(), source: 'afdian', order: order.out_trade_no })

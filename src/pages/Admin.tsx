@@ -333,6 +333,8 @@ export default function Admin() {
 }
 
 interface AfdianInfo {
+  mode: 'delivery' | 'site'
+  modeLocked: boolean
   configured: boolean
   itemId: string
   plansConfigured: number
@@ -377,11 +379,47 @@ function AfdianCard({ adminKey }: { adminKey: string }) {
           {info.apiError && <div className="rounded-xl bg-expense-soft px-3.5 py-2.5 text-expense">{info.apiError}（请检查 AFDIAN_USER_ID 与 AFDIAN_TOKEN 是否填反或有多余空格）</div>}
 
           <div>
+            <div className="mb-1.5 font-medium">发卡方式（只能选一种，否则一笔订单会得到两张卡密）</div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {([
+                ['delivery', '爱发电自动发货', '在爱发电商品里上传本后台生成的卡密，买家付款后在爱发电直接看到卡密。本站不按订单另发。'],
+                ['site', '本站按订单发卡', '爱发电不放卡密。本站收到付款通知后生成卡密：App 内购买自动激活，或用订单号兑换。'],
+              ] as const).map(([m, title, desc]) => (
+                <button
+                  key={m}
+                  disabled={info.modeLocked || busy}
+                  onClick={async () => {
+                    if (m === info.mode) return
+                    if (!(await confirmDialog({ title: `改为「${title}」？`, detail: m === 'site' ? '请先在爱发电商品里关闭自动发货、清空卡密库存，否则买家会同时拿到两张卡密。' : '请确认爱发电商品已开启自动发货并上传了足够的卡密。之后订单号兑换会提示买家去爱发电查看卡密。', okText: '切换' }))) return
+                    setBusy(true)
+                    try {
+                      await api(adminKey, 'afdian-mode', { mode: m })
+                      await load()
+                    } catch (e) {
+                      toast.error((e as Error).message)
+                    } finally {
+                      setBusy(false)
+                    }
+                  }}
+                  className={clsx('rounded-xl border p-3 text-left transition disabled:cursor-not-allowed', info.mode === m ? 'border-fg ring-1 ring-fg' : 'border-line hover:border-line-strong')}
+                >
+                  <div className="font-medium">
+                    {title}
+                    {info.mode === m && <span className="ml-1.5 text-muted">· 当前</span>}
+                  </div>
+                  <div className="mt-0.5 leading-snug text-muted">{desc}</div>
+                </button>
+              ))}
+            </div>
+            {info.modeLocked && <p className="mt-1.5 text-muted">已由环境变量 AFDIAN_MODE 固定。</p>}
+          </div>
+
+          <div>
             <div className="mb-1.5 font-medium">App 里显示的购买选项</div>
             <div className="flex flex-wrap gap-2">
               {info.options.map((o) => (
                 <span key={o.id} className="rounded-lg bg-surface-2 px-2.5 py-1.5">
-                  {o.name} {o.price} · {o.days ? `${o.days} 天` : '永久/待识别'} · {o.url.includes('{cid}') ? '付款后自动激活' : '付款后用订单号兑换'}
+                  {o.name} {o.price} · {o.days ? `${o.days} 天` : '永久/待识别'} · {info.mode === 'delivery' ? '卡密由爱发电发货' : o.url.includes('{cid}') ? '付款后自动激活' : '付款后用订单号兑换'}
                 </span>
               ))}
             </div>
@@ -399,7 +437,7 @@ function AfdianCard({ adminKey }: { adminKey: string }) {
                       <th className="py-1 pr-3 font-normal">规格</th>
                       <th className="py-1 pr-3 font-normal">金额</th>
                       <th className="py-1 pr-3 font-normal">状态</th>
-                      <th className="py-1 font-normal">发放</th>
+                      <th className="py-1 font-normal">{info.mode === 'delivery' ? '对应会员' : '发放'}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -438,7 +476,7 @@ function AfdianCard({ adminKey }: { adminKey: string }) {
           </div>
 
           <div className="flex gap-2">
-            <Input value={no} onChange={(e) => setNo(e.target.value.trim())} placeholder="按订单号补发卡密" className="font-mono text-[13px]" />
+            <Input value={no} onChange={(e) => setNo(e.target.value.trim())} placeholder={info.mode === 'delivery' ? '自动发货出问题时：按订单号手动补发' : '按订单号补发卡密'} className="font-mono text-[13px]" />
             <Button
               loading={busy}
               disabled={!no}
